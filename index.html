@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HappyHearts">
 <script src="config.js"></script>
-<script src="census.js?v=20261202-7"></script><!-- change the v= number after each update so browsers load the new file -->
+<script src="census.js?v=20261202-9"></script><!-- change the v= number after each update so browsers load the new file -->
 <meta name="theme-color" content="#0b57c2">
 <style>
 :root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--ink:#0d1626;--mute:#556075;--line:#dbe4f1;--pri:#0b57c2;--pri-ink:#fff;--acc:#0d1626;--ok:#17784e;--warn:#a35a00;--bad:#c8102e;--soft:#e5eefb}
@@ -25,6 +25,7 @@ header{background:#fff;padding:calc(10px + env(safe-area-inset-top)) max(5vw,16p
 nav{display:flex;gap:4px;max-width:1100px;margin:8px auto 0}
 nav button{flex:none;background:transparent;color:var(--ink);border:0;padding:12px 16px;font:inherit;font-weight:700;border-radius:10px 10px 0 0;cursor:pointer;min-height:44px}
 nav button[aria-current=true]{background:var(--pri);color:#fff}
+nav button .ni,nav button .ls{display:none}
 /* tabs look the same until clicked: New patient + Misc turn green, Expenses red, the rest blue */
 nav button.green[aria-current=true]{background:#1f7a3f;color:#fff}
 nav button.redx[aria-current=true]{background:#b3261e;color:#fff}
@@ -90,7 +91,11 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
  .hero{grid-template-columns:minmax(0,1fr)}
  header{padding-bottom:8px}.top{justify-content:center;text-align:center;flex-direction:column;gap:2px}
  nav{position:fixed;left:0;right:0;bottom:0;margin:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.08)}
- nav button{flex:1 1 0;border-radius:12px;padding:10px 4px;font-size:14px}
+ nav{display:flex;gap:1px;overflow-x:auto;padding-inline:3px}
+ nav button{flex:1 1 0;min-width:0;border-radius:10px;padding:6px 1px 5px;font-size:10.5px;letter-spacing:-.01em;line-height:1.15;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;white-space:nowrap;overflow:hidden;margin:0!important}
+ nav button .ni{display:block;font-style:normal;font-size:19px;line-height:1}
+ nav button .lf{display:none}nav button .ls{display:block;font-weight:700}
+ nav button[hidden]{display:none!important}
  main{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
  .card{padding:18px;border-radius:14px;margin-bottom:14px}
  .stats{gap:8px}.stat{padding:12px}.stat b{font-size:26px}.stat span{font-size:12px}
@@ -106,15 +111,15 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
 <header>
   <div class="top"><img class="hlogo" src="logo.png" alt="HappyHearts Medical and Diagnostics Center"><div class="who"><span id="who"></span><button class="link" id="bLogout" hidden>Log out</button></div></div>
   <nav id="tabs" hidden>
-    <button data-v="att" aria-current="true">Time In</button>
-    <button data-v="entry" class="green" hidden>New patient</button>
-    <button data-v="oth" class="green" hidden>Misc</button>
-    <button data-v="exp" class="redx" hidden>Expenses</button>
-    <button data-v="rec" hidden>Patient list</button>
-    <button data-v="cen" hidden>Census</button>
-    <button data-v="pl" hidden>Lab prices</button>
-    <button data-v="dash" hidden>Summary</button>
-    <button data-v="set" hidden>Settings</button>
+    <button data-v="att" aria-current="true"><i class="ni" aria-hidden="true">⏱</i><span class="lf">Time In</span><span class="ls">Time In</span></button>
+    <button data-v="entry" class="green" hidden><i class="ni" aria-hidden="true">➕</i><span class="lf">New patient</span><span class="ls">New</span></button>
+    <button data-v="oth" class="green" hidden><i class="ni" aria-hidden="true">💵</i><span class="lf">Misc</span><span class="ls">Misc</span></button>
+    <button data-v="exp" class="redx" hidden><i class="ni" aria-hidden="true">🧾</i><span class="lf">Expenses</span><span class="ls">Expenses</span></button>
+    <button data-v="rec" hidden><i class="ni" aria-hidden="true">📋</i><span class="lf">Patient list</span><span class="ls">Patients</span></button>
+    <button data-v="cen" hidden><i class="ni" aria-hidden="true">📊</i><span class="lf">Census</span><span class="ls">Census</span></button>
+    <button data-v="pl" hidden><i class="ni" aria-hidden="true">🏷</i><span class="lf">Lab prices</span><span class="ls">Prices</span></button>
+    <button data-v="dash" hidden><i class="ni" aria-hidden="true">📈</i><span class="lf">Summary</span><span class="ls">Summary</span></button>
+    <button data-v="set" hidden><i class="ni" aria-hidden="true">⚙️</i><span class="lf">Settings</span><span class="ls">Settings</span></button>
   </nav>
 </header>
 <main>
@@ -209,7 +214,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <h2>Staff work hours (time in / out)</h2>
       <div class="row"><div><label for="start">Medtech start</label><input type="time" id="start"></div><div><label for="end">Medtech end</label><input type="time" id="end"></div></div>
       <div class="row" style="margin-top:8px"><div><label for="sstart">Secretary start</label><input type="time" id="sstart"></div><div><label for="send">Secretary end</label><input type="time" id="send"></div></div>
-      <p class="hint">Medtech hours also apply to anyone with the role “Employee” or “RMT”. Radtech, and RMT without their own Start / End, are on call (no fixed hours). To give one person different hours, type them in the Start / End columns of the Staff sheet.</p>
+      <p class="hint">Medtech hours also apply to anyone with the role “Employee” or “RDT”. Radtech, and RDT without their own Start / End, are on call (no fixed hours). To give one person different hours, type them in the Start / End columns of the Staff sheet.</p>
       <div class="row" style="margin-top:8px"><div><label for="lstart">Lunch start</label><input type="time" id="lstart"></div><div><label for="lend">Lunch end</label><input type="time" id="lend"></div></div>
       <p class="hint">Changes save by themselves. Lunch is not counted in rendered hours.</p>
     </div>
