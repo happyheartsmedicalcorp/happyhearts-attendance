@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>HappyHearts Attendance</title>
+<title>HappyHearts Main</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -104,12 +104,11 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   <div class="top"><img class="hlogo" src="logo.png" alt="HappyHearts Medical and Diagnostics Center"><div class="who"><span id="who"></span><button class="link" id="bLogout" hidden>Log out</button></div></div>
   <nav id="tabs" hidden>
     <button data-v="att" aria-current="true">Time In</button>
-    <button data-v="pt" hidden>Patients</button>
-    <button data-v="dash" hidden>Dashboard</button>
-    <button data-v="entry" hidden>Entry</button>
+    <button data-v="entry" hidden>New patient</button>
     <button data-v="rec" hidden>Records</button>
     <button data-v="cen" hidden>Census</button>
-    <button data-v="oth" hidden>Other income</button>
+    <button data-v="oth" hidden>Other</button>
+    <button data-v="dash" hidden>Summary</button>
   </nav>
 </header>
 <main>
@@ -166,7 +165,6 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   </section>
 
   <section id="v-dash" hidden>
-    <div id="czDash"></div>
     <div class="card">
       <div class="row"><div><label for="sel">Date</label><input type="date" id="sel"></div><button class="btn ghost" id="bRefresh">Refresh</button></div>
       <h2 style="margin:18px 0 4px;font-size:16px">Work hours</h2>
@@ -195,7 +193,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       </div>
       <div class="seg" role="group" aria-label="Chart view"><button type="button" id="bDay" aria-pressed="true">By day</button><button type="button" id="bWeek" aria-pressed="false">By week</button><button type="button" id="bMon" aria-pressed="false">By month</button></div>
       <div class="chart" id="ychart"></div><div class="mlab" id="ylab"></div>
-      <p class="hint">Days and weeks end at the date picked above; weeks run Monday to Sunday. Uses the final count on days where one was saved; otherwise the tapped count.</p>
+      <p class="hint">Days and weeks end at the date picked above; weeks run Monday to Sunday. Counts each patient once per day from New patient entries (late entries are counted on their visit date).</p>
     </div>
     <div class="card">
       <h2>Clinic computer</h2>
@@ -203,6 +201,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="row"><button class="btn" id="bReg">Register this computer</button><button class="btn ghost" id="bUnreg">Remove all clinic computers</button></div>
       <div class="msg" id="devmsg"></div>
     </div>
+    <div id="czDash"></div>
   </section>
   <section id="v-entry" hidden></section>
   <section id="v-rec" hidden></section>
@@ -278,7 +277,7 @@ const greet=()=>{const hr=Number(new Date().toLocaleString('en-GB',{hour:'2-digi
 
 /* ---------- navigation ---------- */
 const CZV=['entry','rec','cen','oth'];
-const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||(v==='pt'&&ST.user.role!=='employee')||(v==='dash'&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(v!=='oth'||ST.user.role!=='employee')));
+const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||(v==='dash'&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(v!=='oth'||ST.user.role!=='employee')));
 const homeView=()=>ST&&ST.user.role==='admin'?'dash':'att';
 function show(v){
   if(!allowed(v))v=homeView();view=v;
