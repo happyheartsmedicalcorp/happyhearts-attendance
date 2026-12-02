@@ -118,7 +118,8 @@
   }
   function renderNums() {
     var e = E, el = $('#eNums'); if (!el) return;
-    var nd = needed(e.lines); if (!e.lines.length) nd = { labNo: true };   /* show the next patient number right away */
+    /* nothing added yet: follow the tab that is open (Procedure / Histopath → P, Consultation → C, Lab / Other → HS) */
+    var nd = e.lines.length ? needed(e.lines) : needed([{ type: e.tab }]);
     var show = NOS.filter(function (n) { return nd[n[0]]; });
     el.innerHTML = show.length ? '<div class="grid2">' + show.map(function (n) {
       var o = e.nos[n[0]], val = o.auto ? (o.v || (e.peek && e.peek.date === e.date ? e.peek[n[0]] : '…')) : o.v;
@@ -182,7 +183,7 @@
       lines(); }; });
     $$('#eTabs .chip').forEach(function (b) { b.onclick = function () {
       e.tab = b.getAttribute('data-t'); e.group = ''; e.q = ''; $('#eQ').value = '';
-      $$('#eTabs .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); results(); $('#eQ').focus(); }; });
+      $$('#eTabs .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); results(); renderNums(); $('#eQ').focus(); }; });
     $('#eQ').addEventListener('input', function () { e.q = this.value; e.hi = 0; results(); });
     $('#eQ').addEventListener('keydown', function (ev) {
       var items = $$('#eRes .ri');
@@ -393,7 +394,7 @@
         return '<tr class="vc' + (v.status === 'Void' ? ' void' : '') + '" data-id="' + esc(v.id) + '" style="cursor:pointer">' +
           '<td style="white-space:nowrap">' + esc(nd(v.date)) + '</td>' +
           '<td style="white-space:nowrap"><b>' + ([v.labNo, v.procNo, v.consultNo].filter(Boolean).map(esc).join('<br>') || '—') + '</b></td>' +
-          '<td><b>' + esc(v.patient) + '</b>' + (v.old ? ' <span class="tg t-Other">old record</span>' : '') + (v.discountType !== 'Regular' ? ' <span class="tg t-Other">' + esc(DL[v.discountType] || v.discountType) + '</span>' : '') +
+          '<td><b>' + esc(v.patient) + '</b>' + (v.status === 'Void' ? ' <span class="tg t-no" style="text-decoration:none">' + (v.deletedBy ? 'deleted by ' + esc(v.deletedBy) : 'void') + '</span>' : '') + (v.old ? ' <span class="tg t-Other">old record</span>' : '') + (v.discountType !== 'Regular' ? ' <span class="tg t-Other">' + esc(DL[v.discountType] || v.discountType) + '</span>' : '') +
           '<div class="hint" style="margin:2px 0 0;font-size:13px">' + esc(v.items.map(function (i) { return short(i.item); }).join(', ')) + '</div>' +
           (v.needsReview ? '<div class="warn">Check: ' + esc(v.needsReview) + '</div>' : '') + '</td>' +
           (money ? '<td class="n">' + (v.old ? '—' : peso(v.Collected || v.Gross - v.Discount)) + '</td><td class="n"><b>' + (v.old ? '—' : peso(v.HHIncome)) + '</b></td>' : '') + '</tr>';
@@ -437,7 +438,7 @@
       var m = modal('<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h2 style="margin:0">' + esc(v.patient) + '</h2><p class="hint" style="margin:4px 0 0">' +
         esc(nd(v.date)) + nosText(v) + (v.age || v.sex ? ' · ' + esc([v.age, v.sex].filter(Boolean).join('/')) : '') + (v.birthday ? ' · born ' + esc(nd(v.birthday)) : '') + ' · ' + esc(DL[v.discountType] || v.discountType) + '</p></div>' +
         '<button class="btn ghost" id="mX" style="min-height:40px;padding:8px 14px">Close</button></div>' +
-        (v.status === 'Void' ? '<div class="warn">VOID: not counted in census or patient count.</div>' : '') + (v.needsReview ? '<div class="warn">Check: ' + esc(v.needsReview) + '</div>' : '') +
+        (v.status === 'Void' ? '<div class="warn">' + (v.deletedBy ? 'DELETED by ' + esc(v.deletedBy) + (v.deletedAt ? ' on ' + esc(v.deletedAt) : '') + (v.deleteReason ? ' · reason: ' + esc(v.deleteReason) : '') : 'VOID') + '. Not counted in the census or patient count.</div>' : '') + (v.needsReview ? '<div class="warn">Check: ' + esc(v.needsReview) + '</div>' : '') +
         '<div class="cz"><table class="t" style="margin-top:12px"><thead><tr><th>Test / service</th>' + (money ? '<th class="n">Charged</th><th class="n">HH</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table>' +
         (money ? '<div style="margin-top:12px">' + row('Total at regular price', peso(v.Gross)) + (v.Discount ? row('Discount', peso(-v.Discount)) : '') + row('Patient paid', peso(v.Collected || v.Gross - v.Discount)) +
           (v.SendOut ? row('Send-out', peso(-v.SendOut)) : '') + (v.DoctorPF ? row('Doctor’s PF', peso(-v.DoctorPF)) : '') + (v.ReadersFee ? row('Reader’s fee', peso(-v.ReadersFee)) : '') +
@@ -445,7 +446,8 @@
           (v.NotInHH ? row('Not in HH income (US / X-ray / home service)', peso(-v.NotInHH)) : '') + row('HappyHearts income', peso(v.HHIncome), 'tot') + '</div>' : '') + '</div>' +
         (v.remarks ? '<p><b>Remarks:</b> ' + esc(v.remarks) + '</p>' : '') +
         '<p class="hint">Encoded by ' + esc(v.encodedBy || '—') + (v.source === 'Imported' ? ' · from the old Excel list' : '') + (v.old ? ' · old record: kept as a patient record only, not in the census or income' : '') + '</p>' +
-        (B.perms.edit && v.status !== 'Void' && !v.old ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><button class="btn ghost" id="mVoid">Void</button><button class="btn" id="mEdit">Edit</button></div>' : ''));
+        (B.perms.money && v.status !== 'Void' && !v.old ? '<div style="display:grid;grid-template-columns:' + (B.perms.edit ? '1fr 1fr' : '1fr') + ';gap:10px;margin-top:12px"><button class="btn ghost" id="mDel" style="color:#b3261e;border-color:#f3c7cc">Delete patient</button>' +
+          (B.perms.edit ? '<button class="btn" id="mEdit">Edit</button>' : '') + '</div>' : ''));
       $('#mX', m).onclick = function () { m.remove(); };
       if ($('#mEdit', m)) $('#mEdit', m).onclick = function () {
         m.remove(); E = blank();
@@ -460,9 +462,21 @@
         window.HHC.show('entry');
         if (v.source === 'Imported') toast('Old Excel record: check each amount and send-out before saving.', true);
       };
-      if ($('#mVoid', m)) $('#mVoid', m).onclick = function () {
-        var why = prompt('Reason for voiding (e.g. duplicate, wrong patient)?'); if (why === null) return;
-        call('voidVisit', { id: v.id, reason: why }).then(function () { m.remove(); toast('Voided'); viewRec(); }).catch(fail);
+      if ($('#mDel', m)) $('#mDel', m).onclick = function () {
+        var d = modal('<h2>Delete patient entry</h2><p>' + esc(v.patient) + ' · ' + esc(nd(v.date)) + nosText(v) + '</p>' +
+          '<p class="hint">Use this for a wrong entry. It is removed from the census, income and patient count, but kept in the sheet with your name, the date and the reason. Its patient number is not used again.</p>' +
+          '<label>Reason</label><input id="dR" placeholder="e.g. duplicate entry, wrong patient">' +
+          '<label>Your login PIN</label><input id="dP" type="password" inputmode="numeric" autocomplete="off" maxlength="8">' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn ghost" id="dX">Cancel</button><button class="btn" id="dOk" style="background:#b3261e">Delete</button></div>');
+        $('#dX', d).onclick = function () { d.remove(); };
+        $('#dOk', d).onclick = function () {
+          var why = $('#dR', d).value.trim(), pin = $('#dP', d).value.trim();
+          if (!why) return toast('Type the reason', true);
+          if (!/^\d{4,8}$/.test(pin)) return toast('Type your 4–8 digit PIN', true);
+          var b = $('#dOk', d); b.disabled = true; b.textContent = 'Deleting…';
+          call('deleteVisit', { id: v.id, reason: why, pin: pin }).then(function () { d.remove(); m.remove(); toast('Deleted. Recorded under your name.'); viewRec(); })
+            .catch(function (e) { b.disabled = false; b.textContent = 'Delete'; fail(e); });
+        };
       };
     }).catch(fail);
   }
@@ -475,16 +489,18 @@
     el.innerHTML = '<div class="cz"><div class="card noprint"><div class="seg2" style="margin-bottom:10px"><button class="chip' + (!REP.old ? ' on' : '') + '" data-old="0">Census</button>' +
       '<button class="chip' + (REP.old ? ' on' : '') + '" data-old="1">Old records (before ' + esc(nd(B.censusStart || '2026-12-01')) + ')</button></div><div id="cTop"></div></div><div id="cBody"></div></div>';
     $$('#v-cen [data-old]').forEach(function (b) { b.onclick = function () { REP.old = b.getAttribute('data-old') === '1'; REP.month = REP.old ? '2026-11' : t.slice(0, 7); REP.mode = 'month'; viewCen(); }; });
-    $('#cTop').innerHTML = '<div class="seg2" id="pMode"><button class="chip" data-m="today">Today</button><button class="chip" data-m="c1">1–15</button><button class="chip" data-m="c2">16–end</button>' +
+    $('#cTop').innerHTML = '<div class="seg2" id="pMode"><button class="chip" data-m="today">Today</button><button class="chip" data-m="week">This week</button><button class="chip" data-m="c1">1–15</button><button class="chip" data-m="c2">16–end</button>' +
       '<button class="chip" data-m="month">Whole month</button><button class="chip" data-m="custom">Custom</button></div>' +
       '<div class="grid2" style="margin-top:6px"><div><label>Month</label><input type="month" id="pMonth" value="' + REP.month + '"' + (REP.old ? ' max="' + startYm + '"' : ' min="' + startYm + '"') + '></div><div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="pRefresh" style="flex:1">↻ Refresh</button><button class="btn ghost" style="flex:1" onclick="window.print()">Print / PDF</button></div></div>' +
       '<div class="grid2" id="pCustom" hidden><div><label>From</label><input type="date" id="pF" value="' + REP.from + '"></div><div><label>To</label><input type="date" id="pT" value="' + REP.to + '"></div></div>';
     var run = function () {
       var ym = REP.month, f, to;
-      if (REP.mode === 'today') f = to = t; else if (REP.mode === 'c1') { f = ym + '-01'; to = ym + '-15'; }
+      if (REP.mode === 'today') f = to = t;
+      else if (REP.mode === 'week') { var dd = new Date(t + 'T00:00:00'); dd.setDate(dd.getDate() - (dd.getDay() + 6) % 7); f = dd.getFullYear() + '-' + ('0' + (dd.getMonth() + 1)).slice(-2) + '-' + ('0' + dd.getDate()).slice(-2); to = t; }
+      else if (REP.mode === 'c1') { f = ym + '-01'; to = ym + '-15'; }
       else if (REP.mode === 'c2') { f = ym + '-16'; to = lastDay(ym); } else if (REP.mode === 'month') { f = ym + '-01'; to = lastDay(ym); } else { f = REP.from; to = REP.to; }
       $$('#pMode .chip').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === REP.mode); });
-      $('#pCustom').hidden = REP.mode !== 'custom'; $('#pMonth').disabled = REP.mode === 'today' || REP.mode === 'custom';
+      $('#pCustom').hidden = REP.mode !== 'custom'; $('#pMonth').disabled = REP.mode === 'today' || REP.mode === 'week' || REP.mode === 'custom';
       spin($('#cBody')); call('report', { from: f, to: to, old: REP.old }).then(report).catch(fail);
     };
     $$('#pMode .chip').forEach(function (b) { b.onclick = function () { REP.mode = b.getAttribute('data-m'); run(); }; });
@@ -532,7 +548,8 @@
         '<div class="card"><h2>Misc income</h2>' + row('Total misc income', peso(T.OtherIncome), 'tot') +
         (c.otherByCategory.length ? c.otherByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') +
         '<p class="hint">Encoded in the <b>Misc</b> tab. Included in total income, not in the patient count.</p></div>' +
-        '<div class="card"><h2>Expenses</h2>' + row('Deducted from HH income', peso(T.ExpDeducted), 'tot') + row('Out of pocket / c/o (not deducted)', peso(T.ExpOutOfPocket)) +
+        '<div class="card"><h2>Expenses</h2>' + row('Deducted from HH income', peso(T.ExpDeducted)) + row('Out of pocket / c/o (not deducted)', peso(T.ExpOutOfPocket)) +
+        row('Total expenses', peso(T.Expenses), 'tot') +
         (c.expByCategory.length ? c.expByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') + '</div>' +
         '<div class="card"><h2>Histopathology</h2>' + row('Collected', peso(g('Histopath').reduce(function (a, x) { return a + x.charged; }, 0))) + row('Patho fee', peso(-T.PathoFee)) +
         row('Referral fee', peso(-T.ReferralFee)) + row('HappyHearts earnings', peso(T.HistoNet), 'tot') +
@@ -712,7 +729,7 @@
     var el = $('#v-exp'), t = B.today;
     EX = EX || { from: t.slice(0, 7) + '-01', to: lastDay(t.slice(0, 7)), f: { date: t, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' } };
     var f = EX.f;
-    el.innerHTML = '<div class="cz"><div id="xSum"></div><div class="cz-entry">' +
+    el.innerHTML = '<div class="cz"><div class="cz-entry">' +
       '<div><div class="card"><h2>' + (f.id ? 'Edit expense' : 'Add expense') + '</h2>' +
         '<div class="grid2"><div><label>Date</label><input type="date" id="xDate" value="' + esc(f.date) + '"></div>' +
         '<div><label>Amount (₱)</label><input id="xAmt" inputmode="decimal" value="' + esc(f.amount) + '"></div></div>' +
@@ -746,7 +763,7 @@
         var S = r.summary, card = function (label, x, sub) {
           return '<div class="card" style="margin:0;border-color:#f3c7cc"><div class="hint" style="margin:0">' + label + ' · ' + esc(sub) + '</div><div style="font-size:26px;font-weight:700;color:#b3261e">' + peso(x.total) + '</div>' +
             row('Deducted from HH', peso(x.deducted)) + row('Out of pocket / c/o', peso(x.oop)) + '</div>'; };
-        $('#xSum').innerHTML = '<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + card('Today', S.day, nd(r.today)) + card('This week', S.week, 'from ' + nd(S.weekFrom)) +
+        /* today / week / month expense totals are shown in the Census */
           card('This month', S.month, nd(r.today).slice(0, 2) + '/' + r.today.slice(0, 4)) + '</div>';
         $('#czdl-xcat').innerHTML = r.categories.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
         $('#xChips').innerHTML = r.categories.map(function (c) { return '<button type="button" class="chip' + (c === f.category ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
