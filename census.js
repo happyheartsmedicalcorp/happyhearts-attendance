@@ -118,14 +118,14 @@
   }
   function renderNums() {
     var e = E, el = $('#eNums'); if (!el) return;
-    /* nothing added yet: follow the tab that is open (Procedure / Histopath → P, Consultation → C, Lab / Other → HS) */
+    /* nothing added yet: follow the tab that is open (Procedure / Histopath → P, Consultation → C, Lab / Other → H) */
     var nd = e.lines.length ? needed(e.lines) : needed([{ type: e.tab }]);
     var show = NOS.filter(function (n) { return nd[n[0]]; });
     el.innerHTML = show.length ? '<div class="grid2">' + show.map(function (n) {
       var o = e.nos[n[0]], val = o.auto ? (o.v || (e.peek && e.peek.date === e.date ? e.peek[n[0]] : '…')) : o.v;
       return '<div><label>' + n[1] + (o.auto ? ' <span style="font-weight:400">(auto)</span>' : '') + '</label><div class="labno"><input data-no="' + n[0] + '" value="' + esc(val) + '"' + (o.auto ? ' readonly' : '') + '>' +
         (o.auto ? '<button type="button" class="btn ghost" data-noedit="' + n[0] + '">Edit</button>' : '') + '</div></div>';
-    }).join('') + '</div>' : '<p class="hint" style="margin:10px 0 0">The patient number appears when you add a test or service (HS = lab / other, P = procedure / histopath, C = consult only).</p>';
+    }).join('') + '</div>' : '<p class="hint" style="margin:10px 0 0">The patient number appears when you add a test or service (H = lab / other, P = procedure / histopath, C = consult only).</p>';
     $$('[data-noedit]', el).forEach(function (b) { b.onclick = function () {
       var k = b.getAttribute('data-noedit'), o = e.nos[k]; o.v = $('input[data-no="' + k + '"]', el).value; o.auto = false; renderNums();
       var i = $('input[data-no="' + k + '"]', el); i.focus(); i.select(); }; });
@@ -528,8 +528,13 @@
         '<div style="margin-top:12px;padding-top:6px;border-top:2px dashed var(--line)"><div class="hint" style="margin:0 0 4px">Separate, not included in the total above</div>' +
         row('Ultrasound collections', peso(T.Ultrasound)) + row('X-ray collections', peso(T.Xray)) + row('Ultrasound + X-ray', peso(T.Ultrasound + T.Xray), 'tot') + '</div></div>';
     }
-    h += '<div class="stats5">' + stat(c.patients, 'Patients') + stat(c.counts.Lab, 'Lab tests') + stat(c.counts.Consult, 'Consults') +
-      stat(c.counts.Procedure, 'Procedures') + stat(c.counts.Histopath, 'Histopath') + '</div>';
+    var PB = c.patientsBy || {}, st2 = function (big, label, sub) { return '<div class="stat"><b>' + esc(big) + '</b><span>' + label + '</span>' + (sub ? '<div class="hint" style="margin:4px 0 0;font-size:12px">' + sub + '</div>' : '') + '</div>'; };
+    h += '<div class="stats5">' + st2(c.patients, 'Total patients', 'each patient counted once a day') +
+      st2(PB.Lab || 0, 'Laboratory patients', c.counts.Lab + ' lab test' + (c.counts.Lab === 1 ? '' : 's')) +
+      st2(PB.Consult || 0, 'Consultation patients', c.counts.Consult + ' consult' + (c.counts.Consult === 1 ? '' : 's')) +
+      st2(PB.ProcHisto || 0, 'Procedure &amp; histopath patients', c.counts.Procedure + ' procedure' + (c.counts.Procedure === 1 ? '' : 's') + ' · ' + c.counts.Histopath + ' histopath') +
+      (c.money ? st2(peso(T.Expenses), 'Expenses', 'deducted ' + peso(T.ExpDeducted) + ' · out of pocket ' + peso(T.ExpOutOfPocket)) : st2((PB.Other || 0), 'Other services patients', '')) + '</div>' +
+      '<p class="hint" style="margin:-8px 0 14px">A patient with both a lab test and a procedure is counted in both boxes, but only once in Total patients.</p>';
     if (c.money) {
       var g = function (type) { return c.groups.filter(function (x) { return x.type === type; }); };
       var gt = function (list, feeLabel) {
