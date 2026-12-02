@@ -97,6 +97,17 @@
     '.cz-spin{width:26px;height:26px;border:3px solid var(--soft);border-top-color:var(--pri);border-radius:50%;animation:czs .8s linear infinite;margin:30px auto}',
     '@keyframes czs{to{transform:rotate(360deg)}}',
     '.cz .sug{position:relative}.cz .sug .res{position:absolute;left:0;right:0;z-index:20;background:#fff;box-shadow:0 10px 24px rgba(0,0,0,.1);margin-top:4px}',
+    /* phones */
+    '@media(max-width:600px){' +
+      '.cz h2{font-size:18px}.cz .card{padding:14px}' +
+      '.cz .chip{padding:6px 11px;font-size:14px;min-height:34px}' +
+      '.cz .cz-ctl{grid-template-columns:1fr}.cz .cz-ctl>div:last-child .btn{min-height:44px;padding:8px 10px}' +
+      '.cz .stats5{gap:8px}.cz .stats5 .stat{padding:10px 12px}.cz .stats5 .stat b{font-size:24px}.cz .stats5 .stat span{font-size:12.5px}' +
+      '.cz-r{font-size:14px;padding:6px 0}.cz .tot2 .big{font-size:24px}' +
+      '.cz .t{font-size:12.5px}.cz .t td,.cz .t th{padding:6px 5px}.cz .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+      '.cz .scroll .t{min-width:520px}.cz .plist{min-width:0!important}' +
+      '.cz .hero2 .big{font-size:30px}' +
+    '}',
     '@media print{header,nav,.noprint{display:none!important}main{padding:0}.cz .scroll{max-height:none;overflow:visible}.cz .hero2{background:#fff;color:#000;border:1px solid #000}.card{break-inside:avoid}}'
   ].join('\n');
   document.head.appendChild(css);
@@ -491,7 +502,7 @@
     $$('#v-cen [data-old]').forEach(function (b) { b.onclick = function () { REP.old = b.getAttribute('data-old') === '1'; REP.month = REP.old ? '2026-11' : t.slice(0, 7); REP.mode = 'month'; viewCen(); }; });
     $('#cTop').innerHTML = '<div class="seg2" id="pMode"><button class="chip" data-m="today">Today</button><button class="chip" data-m="week">This week</button><button class="chip" data-m="c1">1–15</button><button class="chip" data-m="c2">16–end</button>' +
       '<button class="chip" data-m="month">Whole month</button><button class="chip" data-m="custom">Custom</button></div>' +
-      '<div class="grid2" style="margin-top:6px"><div><label>Month</label><input type="month" id="pMonth" value="' + REP.month + '"' + (REP.old ? ' max="' + startYm + '"' : ' min="' + startYm + '"') + '></div><div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="pRefresh" style="flex:1">↻ Refresh</button><button class="btn ghost" style="flex:1" onclick="window.print()">Print / PDF</button></div></div>' +
+      '<div class="grid2 cz-ctl" style="margin-top:6px"><div><label>Month</label><input type="month" id="pMonth" value="' + REP.month + '"' + (REP.old ? ' max="' + startYm + '"' : ' min="' + startYm + '"') + '></div><div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="pRefresh" style="flex:1">↻ Refresh</button><button class="btn ghost" style="flex:1" onclick="window.print()">Print / PDF</button></div></div>' +
       '<div class="grid2" id="pCustom" hidden><div><label>From</label><input type="date" id="pF" value="' + REP.from + '"></div><div><label>To</label><input type="date" id="pT" value="' + REP.to + '"></div></div>';
     var run = function () {
       var ym = REP.month, f, to;
@@ -526,14 +537,15 @@
         row('Misc income (not from patient entries)', peso(T.OtherIncome)) +
         row('Less expenses deducted from HH', peso(-T.ExpDeducted)) + row('Net income', peso(T.NetIncome), 'tot') +
         '<div style="margin-top:12px;padding-top:6px;border-top:2px dashed var(--line)"><div class="hint" style="margin:0 0 4px">Separate, not included in the total above</div>' +
-        row('Ultrasound collections', peso(T.Ultrasound)) + row('X-ray collections', peso(T.Xray)) + row('Ultrasound + X-ray', peso(T.Ultrasound + T.Xray), 'tot') + '</div></div>';
+        row('Ultrasound collections', peso(T.Ultrasound)) + row('X-ray collections', peso(T.Xray)) + row('Ultrasound + X-ray', peso(T.Ultrasound + T.Xray)) +
+        row('Less RDT fees / ultrasound &amp; X-ray expenses', peso(-T.ExpUSXR)) + row('Ultrasound + X-ray net', peso(T.USXRNet), 'tot') + '</div></div>';
     }
     var PB = c.patientsBy || {}, st2 = function (big, label, sub) { return '<div class="stat"><b>' + esc(big) + '</b><span>' + label + '</span>' + (sub ? '<div class="hint" style="margin:4px 0 0;font-size:12px">' + sub + '</div>' : '') + '</div>'; };
     h += '<div class="stats5">' + st2(c.patients, 'Total patients', 'each patient counted once a day') +
       st2(PB.Lab || 0, 'Laboratory patients', c.counts.Lab + ' lab test' + (c.counts.Lab === 1 ? '' : 's')) +
       st2(PB.Consult || 0, 'Consultation patients', c.counts.Consult + ' consult' + (c.counts.Consult === 1 ? '' : 's')) +
       st2(PB.ProcHisto || 0, 'Procedure &amp; histopath patients', c.counts.Procedure + ' procedure' + (c.counts.Procedure === 1 ? '' : 's') + ' · ' + c.counts.Histopath + ' histopath') +
-      (c.money ? st2(peso(T.Expenses), 'Expenses', 'deducted ' + peso(T.ExpDeducted) + ' · out of pocket ' + peso(T.ExpOutOfPocket)) : st2((PB.Other || 0), 'Other services patients', '')) + '</div>' +
+      (c.money ? st2(peso(T.Expenses), 'Expenses', 'from HH ' + peso(T.ExpDeducted) + ' · from US / X-ray ' + peso(T.ExpUSXR) + ' · out of pocket ' + peso(T.ExpOutOfPocket)) : st2((PB.Other || 0), 'Other services patients', '')) + '</div>' +
       '<p class="hint" style="margin:-8px 0 14px">A patient with both a lab test and a procedure is counted in both boxes, but only once in Total patients.</p>';
     if (c.money) {
       var g = function (type) { return c.groups.filter(function (x) { return x.type === type; }); };
@@ -553,7 +565,7 @@
         '<div class="card"><h2>Misc income</h2>' + row('Total misc income', peso(T.OtherIncome), 'tot') +
         (c.otherByCategory.length ? c.otherByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') +
         '<p class="hint">Encoded in the <b>Misc</b> tab. Included in total income, not in the patient count.</p></div>' +
-        '<div class="card"><h2>Expenses</h2>' + row('Deducted from HH income', peso(T.ExpDeducted)) + row('Out of pocket / c/o (not deducted)', peso(T.ExpOutOfPocket)) +
+        '<div class="card"><h2>Expenses</h2>' + row('Deducted from HH income', peso(T.ExpDeducted)) + row('Deducted from ultrasound / X-ray (RDT fees)', peso(T.ExpUSXR)) + row('Out of pocket / c/o (not deducted)', peso(T.ExpOutOfPocket)) +
         row('Total expenses', peso(T.Expenses), 'tot') +
         (c.expByCategory.length ? c.expByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') + '</div>' +
         '<div class="card"><h2>Histopathology</h2>' + row('Collected', peso(g('Histopath').reduce(function (a, x) { return a + x.charged; }, 0))) + row('Patho fee', peso(-T.PathoFee)) +
@@ -732,7 +744,7 @@
   var EX = null;
   function viewExp() {
     var el = $('#v-exp'), t = B.today;
-    EX = EX || { from: t.slice(0, 7) + '-01', to: lastDay(t.slice(0, 7)), f: { date: t, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' } };
+    EX = EX || { from: t.slice(0, 7) + '-01', to: lastDay(t.slice(0, 7)), f: { date: t, category: '', description: '', amount: '', from: 'None', paidBy: '', remarks: '' } };
     var f = EX.f;
     el.innerHTML = '<div class="cz"><div class="cz-entry">' +
       '<div><div class="card"><h2>' + (f.id ? 'Edit expense' : 'Add expense') + '</h2>' +
@@ -740,9 +752,10 @@
         '<div><label>Amount (₱)</label><input id="xAmt" inputmode="decimal" value="' + esc(f.amount) + '"></div></div>' +
         '<label>Category</label><input id="xCat" list="czdl-xcat" value="' + esc(f.category) + '" placeholder="Pick or type a new one"><datalist id="czdl-xcat"></datalist><div class="chips cols" id="xChips"></div>' +
         '<label>Description</label><input id="xDesc" value="' + esc(f.description) + '" placeholder="e.g. reagents for CBC, Meralco bill">' +
-        '<label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);margin-top:16px;font-size:15px;background:#fff4f4;border:1px solid #f3c7cc;border-radius:12px;padding:12px">' +
-          '<input type="checkbox" id="xDed" style="width:22px;min-height:22px;margin-top:2px"' + (f.deduct ? ' checked' : '') + '><span><b>Deduct from HappyHearts income</b><br><span class="hint" style="margin:0">Leave unticked if it was paid out of pocket or c/o someone. It is recorded but not subtracted.</span></span></label>' +
-        '<div id="xPaidBox"' + (f.deduct ? ' hidden' : '') + '><label>Paid by / c/o</label><input id="xPaid" value="' + esc(f.paidBy) + '" placeholder="e.g. Dr. Cruz (out of pocket)"></div>' +
+        '<label>Take this expense from</label><div id="xFrom" style="display:grid;gap:6px">' + [['HH', 'Deduct from HappyHearts income'], ['USXR', 'Deduct from Ultrasound / X-ray income (e.g. RDT fee)'], ['None', 'Out of pocket / c/o (not deducted)']].map(function (o) {
+          return '<label style="display:flex;gap:10px;align-items:center;margin:0;color:var(--ink);font-size:15px;background:' + (f.from === o[0] ? '#fff4f4' : '#fff') + ';border:1px solid ' + (f.from === o[0] ? '#b3261e' : 'var(--line)') + ';border-radius:12px;padding:10px 12px;cursor:pointer">' +
+            '<input type="radio" name="xFrom" value="' + o[0] + '" style="width:20px;min-height:20px"' + (f.from === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>' +
+        '<div id="xPaidBox"' + (f.from !== 'None' ? ' hidden' : '') + '><label>Paid by / c/o</label><input id="xPaid" value="' + esc(f.paidBy) + '" placeholder="e.g. Dr. Cruz (out of pocket)"></div>' +
         '<label>Remarks</label><input id="xRem" value="' + esc(f.remarks) + '" placeholder="optional, e.g. OR / receipt no.">' +
         '<div class="grid2" style="margin-top:16px"><button type="button" class="btn ghost" id="xClear">' + (f.id ? 'Cancel edit' : 'Clear') + '</button><button type="button" class="btn" id="xSave" style="background:#b3261e">Save expense</button></div>' +
       '</div></div>' +
@@ -750,16 +763,16 @@
     '</div></div>';
     var keys = { xDate: 'date', xAmt: 'amount', xCat: 'category', xDesc: 'description', xPaid: 'paidBy', xRem: 'remarks' };
     Object.keys(keys).forEach(function (k) { $('#' + k).addEventListener('input', function () { f[keys[k]] = this.value; }); });
-    $('#xDed').onchange = function () { f.deduct = this.checked; $('#xPaidBox').hidden = f.deduct; };
-    $('#xClear').onclick = function () { EX.f = { date: t, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' }; viewExp(); };
+    $$('#xFrom input').forEach(function (r) { r.onchange = function () { f.from = r.value; viewExp(); }; });
+    $('#xClear').onclick = function () { EX.f = { date: t, category: '', description: '', amount: '', from: 'None', paidBy: '', remarks: '' }; viewExp(); };
     $('#xSave').onclick = function () {
       var b = $('#xSave');
       if (!String(f.category).trim()) return toast('Pick a category', true);
       if (!(num(f.amount) > 0)) return toast('Type the amount', true);
       b.disabled = true; b.textContent = 'Saving…';
       call('saveExp', { item: f }).then(function (r) {
-        toast('Saved expense ' + peso(r.amount) + (r.deduct ? ' · deducted from HH' : ' · out of pocket / c/o'));
-        EX.f = { date: f.date, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' }; viewExp();
+        toast('Saved expense ' + peso(r.amount) + (r.from === 'HH' ? ' · deducted from HH' : r.from === 'USXR' ? ' · deducted from ultrasound / X-ray' : ' · out of pocket / c/o'));
+        EX.f = { date: f.date, category: '', description: '', amount: '', from: 'None', paidBy: '', remarks: '' }; viewExp();
       }).catch(function (e) { b.disabled = false; b.textContent = 'Save expense'; fail(e); });
     };
     var load = function () {
@@ -772,16 +785,19 @@
           card('This month', S.month, nd(r.today).slice(0, 2) + '/' + r.today.slice(0, 4)) + '</div>';
         $('#czdl-xcat').innerHTML = r.categories.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
         $('#xChips').innerHTML = r.categories.map(function (c) { return '<button type="button" class="chip' + (c === f.category ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
-        $$('#xChips .chip').forEach(function (b) { b.onclick = function () { f.category = b.getAttribute('data-c'); $('#xCat').value = f.category; $$('#xChips .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+        $$('#xChips .chip').forEach(function (b) { b.onclick = function () {
+          f.category = b.getAttribute('data-c'); $('#xCat').value = f.category; $$('#xChips .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+          if (/^rdt fee/i.test(f.category) && f.from !== 'USXR') { f.from = 'USXR'; viewExp(); toast('RDT fee: deducted from ultrasound / X-ray income'); } }; });
         var live = r.list.filter(function (o) { return o.status !== 'Void'; });
-        var tot = live.reduce(function (a, o) { return a + o.amount; }, 0), ded = live.filter(function (o) { return o.deduct; }).reduce(function (a, o) { return a + o.amount; }, 0);
+        var sumF = function (fr) { return live.filter(function (o) { return o.from === fr; }).reduce(function (a, o) { return a + o.amount; }, 0); };
+        var tot = live.reduce(function (a, o) { return a + o.amount; }, 0), ded = sumF('HH'), usx = sumF('USXR');
         $('#xList').innerHTML = (r.list.length ? '<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.edit ? '<th></th>' : '') + '</tr></thead><tbody>' +
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(nd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' + (o.description ? ' · ' + esc(o.description) : '') +
-              ' ' + (o.deduct ? '<span class="tg t-no">deducted</span>' : '<span class="tg t-Other">out of pocket' + (o.paidBy ? ': ' + esc(o.paidBy) : '') + '</span>') +
+              ' ' + (o.from === 'HH' ? '<span class="tg t-no">from HH</span>' : o.from === 'USXR' ? '<span class="tg t-Procedure">from US / X-ray</span>' : '<span class="tg t-Other">out of pocket' + (o.paidBy ? ': ' + esc(o.paidBy) : '') + '</span>') +
               '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td><td class="n">' + peso(o.amount) + '</td>' +
               (B.perms.edit ? '<td class="n">' + (o.status === 'Void' ? '' : '<button class="chip" data-e="' + i + '">Edit</button> <button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
             '</tbody></table></div>' : '<p class="hint">No expenses in this period.</p>') +
-          '<div style="margin-top:10px">' + row('Deducted from HH', peso(ded)) + row('Out of pocket / c/o', peso(tot - ded)) + row('Total expenses', peso(tot), 'tot') + '</div>';
+          '<div style="margin-top:10px">' + row('Deducted from HH', peso(ded)) + row('Deducted from ultrasound / X-ray', peso(usx)) + row('Out of pocket / c/o', peso(tot - ded - usx)) + row('Total expenses', peso(tot), 'tot') + '</div>';
         $$('#xList [data-e]').forEach(function (b) { b.onclick = function () { EX.f = Object.assign({}, r.list[+b.getAttribute('data-e')]); viewExp(); window.scrollTo(0, 0); }; });
         $$('#xList [data-v]').forEach(function (b) { b.onclick = function () {
           var o = r.list[+b.getAttribute('data-v')], why = prompt('Void ' + o.category + ' ' + peso(o.amount) + '? Reason:'); if (why === null) return;
@@ -814,7 +830,8 @@
       row('Less expenses deducted', peso(-X.ExpDeducted)) + row('Net income', peso(X.NetIncome), 'tot') +
       row('Out-of-pocket expenses (not deducted)', peso(X.ExpOutOfPocket)) +
       '<div style="margin-top:12px;padding-top:6px;border-top:2px dashed var(--line)"><div class="hint" style="margin:0 0 4px">Separate, not included in the totals above</div>' +
-      row('Ultrasound collections', peso(X.Ultrasound)) + row('X-ray collections', peso(X.Xray)) + row('Ultrasound + X-ray total', peso((X.Ultrasound || 0) + (X.Xray || 0)), 'tot') + '</div>' +
+      row('Ultrasound collections', peso(X.Ultrasound)) + row('X-ray collections', peso(X.Xray)) + row('Ultrasound + X-ray total', peso((X.Ultrasound || 0) + (X.Xray || 0))) +
+      row('Less RDT fees / ultrasound &amp; X-ray expenses', peso(-(X.ExpUSXR || 0))) + row('Ultrasound + X-ray net', peso(X.USXRNet), 'tot') + '</div>' +
       '<div style="display:flex;justify-content:space-between;gap:10px;margin-top:10px;align-items:center"><span class="hint" style="margin:0">Counted from ' + esc(nd(d.start)) + '.</span>' +
       '<button class="btn ghost noprint" id="czOpen" style="min-height:36px;padding:6px 14px">Open census</button></div></div></div>';
     $$('[data-dp]', el).forEach(function (b) { b.onclick = function () { DASHP = b.getAttribute('data-dp'); drawDash(); }; });
