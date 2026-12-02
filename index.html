@@ -25,8 +25,9 @@ header{background:#fff;padding:calc(10px + env(safe-area-inset-top)) max(5vw,16p
 nav{display:flex;gap:4px;max-width:1100px;margin:8px auto 0}
 nav button{flex:none;background:transparent;color:var(--ink);border:0;padding:12px 16px;font:inherit;font-weight:700;border-radius:10px 10px 0 0;cursor:pointer;min-height:44px}
 nav button[aria-current=true]{background:var(--pri);color:#fff}
-nav button.green{background:#1f7a3f;color:#fff;margin:0 2px}nav button.green[aria-current=true]{background:#0f4f26;color:#fff;box-shadow:inset 0 -4px 0 #a7e3b9}
-nav button.redx{background:#b3261e;color:#fff;margin:0 2px}nav button.redx[aria-current=true]{background:#7a1610;color:#fff;box-shadow:inset 0 -4px 0 #ffb3ad}
+/* tabs look the same until clicked: New patient + Misc turn green, Expenses red, the rest blue */
+nav button.green[aria-current=true]{background:#1f7a3f;color:#fff}
+nav button.redx[aria-current=true]{background:#b3261e;color:#fff}
 main{max-width:1100px;margin:auto;padding:22px max(5vw,16px) 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,30px);margin-bottom:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center}
@@ -109,9 +110,9 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
     <button data-v="entry" class="green" hidden>New patient</button>
     <button data-v="oth" class="green" hidden>Misc</button>
     <button data-v="exp" class="redx" hidden>Expenses</button>
-    <button data-v="rec" hidden>Records</button>
+    <button data-v="rec" hidden>Patient list</button>
     <button data-v="cen" hidden>Census</button>
-    <button data-v="pl" hidden>Price list</button>
+    <button data-v="pl" hidden>Lab prices</button>
     <button data-v="dash" hidden>Summary</button>
     <button data-v="set" hidden>Settings</button>
   </nav>
@@ -171,19 +172,18 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
 
   <section id="v-dash" hidden>
     <div class="card">
+      <h2 id="dTitle">Attendance summary of staff</h2>
       <div class="row"><div><label for="sel">Date</label><input type="date" id="sel"></div><button class="btn ghost" id="bRefresh">Refresh</button></div>
-</div>
-    <div class="stats">
+      <div class="stats" style="margin:14px 0">
       <div class="stat"><b id="sPres">0</b><span id="sPresL">present</span></div>
       <div class="stat"><b id="sLate">0</b><span>late</span></div>
       <div class="stat"><b id="sPt">0</b><span>patients</span></div>
-    </div>
-    <div class="card"><h2 id="dTitle">Attendance summary of staff</h2>
+      </div>
       <div class="row" style="margin-bottom:10px"><button class="btn ghost" id="bExcuse">Don’t count late for this day</button><span class="msg" id="exmsg"></span></div>
       <div id="dTable"></div>
-      <p class="hint">Late, OT and UT use each person’s own hours (shown under their name). OT = overtime (Time Out after their end time). UT = undertime (Time Out before their end time). Times are saved the moment the button is tapped. Compare with the reception CCTV if needed. Add staff, PINs and roles in the “Staff” sheet.</p></div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between;align-items:end"><h2 style="margin:0;flex:2 1 220px">Monthly summary</h2><div style="flex:0 1 200px"><label for="msum">Month</label><input type="month" id="msum"></div></div>
+      <p class="hint">Late, OT and UT use each person’s own hours (shown under their name). OT = overtime (Time Out after their end time). UT = undertime (Time Out before their end time). Times are saved the moment the button is tapped. Compare with the reception CCTV if needed. Add staff, PINs and roles in the “Staff” sheet.</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:22px 0 16px">
+      <div class="row" style="justify-content:space-between;align-items:end"><h3 style="margin:0;flex:2 1 220px;font-size:17px">Monthly summary</h3><div style="flex:0 1 200px"><label for="msum">Month</label><input type="month" id="msum"></div></div>
       <div id="msTable" style="margin-top:12px"><p class="hint">Loading…</p></div>
       <p class="hint">Days = days with a Time In. Hours count only days with both Time In and Time Out. Radtech is on call, so no late, OT or UT.</p>
     </div>
@@ -195,12 +195,6 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="seg" role="group" aria-label="Chart view"><button type="button" id="bDay" aria-pressed="true">By day</button><button type="button" id="bWeek" aria-pressed="false">By week</button><button type="button" id="bMon" aria-pressed="false">By month</button></div>
       <div class="chart" id="ychart"></div><div class="mlab" id="ylab"></div>
       <p class="hint">Days and weeks end at the date picked above; weeks run Monday to Sunday. Counts each patient once per day from New patient entries (late entries are counted on their visit date).</p>
-    </div>
-    <div class="card">
-      <h2>Clinic computer</h2>
-      <p class="hint" id="devStatus" style="margin:0 0 12px"></p>
-      <div class="row"><button class="btn" id="bReg">Register this computer</button><button class="btn ghost" id="bUnreg">Remove all clinic computers</button></div>
-      <div class="msg" id="devmsg"></div>
     </div>
     <div id="czDash"></div>
   </section>
@@ -219,6 +213,13 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="row" style="margin-top:8px"><div><label for="lstart">Lunch start</label><input type="time" id="lstart"></div><div><label for="lend">Lunch end</label><input type="time" id="lend"></div></div>
       <p class="hint">Changes save by themselves. Lunch is not counted in rendered hours.</p>
     </div>
+    <div class="card">
+      <h2>Clinic computer</h2>
+      <p class="hint" id="devStatus" style="margin:0 0 12px"></p>
+      <div class="row"><button class="btn" id="bReg">Register this computer</button><button class="btn ghost" id="bUnreg">Remove all clinic computers</button></div>
+      <div class="msg" id="devmsg"></div>
+    </div>
+    <div id="setPl"></div>
   </section>
 </main>
 <script>
@@ -292,16 +293,18 @@ const greet=()=>{const hr=Number(new Date().toLocaleString('en-GB',{hour:'2-digi
 const CZV=['entry','rec','cen','oth','pl','exp'];
 const TTL=()=>String(ST&&ST.user.title||'').toLowerCase();
 const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||((v==='dash'||v==='set')&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(
-  v==='entry'||v==='rec'||
-  ((v==='oth'||v==='cen'||v==='exp')&&ST.user.role!=='employee')||                     /* Misc, Expenses, Census: admin, secretary */
-  (v==='pl'&&(ST.user.role!=='employee'||TTL()==='medtech'||TTL()==='rmt')))));           /* Price list: admin, secretary, medtech, RMT */
+  /* Admin: all. Secretary: all except Summary and Settings. Radtech: New patient (procedures) + Patient list.
+     Medtech: Time In + Lab prices. RMT / Employee: Time In only. */
+  ((v==='entry'||v==='rec')&&(ST.user.role!=='employee'||TTL()==='radtech'))||
+  ((v==='oth'||v==='cen'||v==='exp')&&ST.user.role!=='employee')||
+  (v==='pl'&&TTL()==='medtech'))));
 const homeView=()=>ST&&ST.user.role==='admin'?'dash':'att';
 function show(v){
   if(!allowed(v))v=homeView();view=v;
   for(const b of document.querySelectorAll('#tabs button')){b.hidden=!allowed(b.dataset.v);b.setAttribute('aria-current',String(b.dataset.v===v))}
   $('#tabs').hidden=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden).length<2;
   for(const s of ['login','att','pt','dash','set',...CZV])$('#v-'+s).hidden=s!==v;
-  if(v==='set')loadDash();
+  if(v==='set'){loadDash();if(window.CZ)CZ.show('setpl')}
   if(v==='dash'){loadDash();loadSummary();if(window.CZ)CZ.dash()}if(v==='pt')refreshPt();
   if(CZV.includes(v))CZ.show(v);
 }
