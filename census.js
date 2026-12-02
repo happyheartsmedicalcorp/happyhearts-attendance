@@ -31,6 +31,25 @@
     m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
     document.body.appendChild(m); return m;
   }
+  /* Ask for the user's own login PIN (and a reason if needed) before changing or removing saved data. */
+  function askPin(title, note, withReason) {
+    return new Promise(function (resolve) {
+      var d = modal('<h2>' + esc(title) + '</h2>' + (note ? '<p class="hint">' + note + '</p>' : '') +
+        (withReason ? '<label>Reason</label><input id="apR" placeholder="e.g. wrong entry, duplicate">' : '') +
+        '<label>Your login PIN</label><input id="apP" type="password" inputmode="numeric" autocomplete="off" maxlength="8">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn ghost" id="apX">Cancel</button><button class="btn" id="apOk">Continue</button></div>');
+      var ok = function () {
+        var pin = $('#apP', d).value.trim(), why = withReason ? $('#apR', d).value.trim() : '';
+        if (withReason && !why) return toast('Type the reason', true);
+        if (!/^\d{4,8}$/.test(pin)) return toast('Type your 4–8 digit PIN', true);
+        d.remove(); resolve({ pin: pin, reason: why });
+      };
+      $('#apX', d).onclick = function () { d.remove(); resolve(null); };
+      $('#apOk', d).onclick = ok;
+      $('#apP', d).addEventListener('keydown', function (e) { if (e.key === 'Enter') ok(); });
+      setTimeout(function () { var f = $(withReason ? '#apR' : '#apP', d); if (f) f.focus(); }, 50);
+    });
+  }
   function spin(el) { el.innerHTML = '<div class="cz-spin"></div>'; }
   function row(a, b, cls) { return '<div class="cz-r' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><b>' + b + '</b></div>'; }
   function stat(v, l) { return '<div class="stat"><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>'; }
@@ -373,13 +392,16 @@
       lines: e.lines.map(function (l) { return { custom: !!l.custom, hhPct: num(l.hhPct), isCost: !!l.isCost, type: l.type, group: l.group, item: l.item, recordedAs: l.recordedAs, price: num(l.price), charged: num(l.charged), inHH: l.inHH !== false,
         sendOut: num(l.sendOut), readersFee: num(l.readersFee), rmtFee: num(l.rmtFee), doctorPF: num(l.doctorPF), pathoFee: num(l.pathoFee), referralFee: num(l.referralFee),
         reader: l.reader, rmt: l.rmt, doctor: l.doctor, pathologist: l.pathologist, referredBy: l.referredBy }; }) };
-    call('saveVisit', { visit: v }).then(function (r) {
+    (e.id ? askPin('Save changes to this patient', 'Changing or removing tests in a saved record needs your PIN.') : Promise.resolve({ pin: '' })).then(function (ap) {
+    if (!ap) { b.disabled = false; b.textContent = 'Save entry'; return; }
+    call('saveVisit', { visit: v, pin: ap.pin }).then(function (r) {
       e.lines.forEach(function (l) { [['reader', 'readers'], ['rmt', 'rmts'], ['pathologist', 'pathologists'], ['referredBy', 'referrers'], ['doctor', 'doctors']].forEach(function (p) {
         var x = String(l[p[0]] || '').trim(); if (x && B.names[p[1]].indexOf(x) < 0) B.names[p[1]].push(x); }); });
       if (r.prices) B.prices = r.prices;
       toast('Saved ' + [r.labNo, r.procNo, r.consultNo].filter(Boolean).join(' · ') + (B.perms.money ? ' · HappyHearts ' + peso(r.hhIncome) : '') + ' · patient counted');
       E = blank(); viewEntry(); $('#ePat').focus();
     }).catch(function (err) { b.disabled = false; b.textContent = 'Save entry'; fail(err); });
+    });
   }
 
   /* ================================================================ RECORDS */
@@ -604,18 +626,21 @@
   }
   function viewPl(target) {
     var el = $(target || '#v-pl'); if (!el) return;
+    PL.pin = '';   /* locked again every time the price list is opened */
     PL.labOnly = !B.perms.prices;   /* medtech: laboratory prices, view only */
     el.innerHTML = '<div class="cz"><div class="card"><h2>' + (PL.labOnly ? 'Laboratory prices' : 'Price list') + '</h2><div id="plTop"></div></div><div id="plBody"></div></div>';
     priceList();
   }
   function priceList() {
-    var can = !!B.perms.prices;
+    var allowed = !!B.perms.prices, can = allowed && !!PL.pin;   /* editing needs the PIN once (Unlock) */
     if (PL.labOnly) PL.type = 'Lab';
     PL.type = PL.type || 'Lab';
     $('#plTop').innerHTML = (PL.labOnly ? '' : '<div class="seg2">' + ['Lab', 'Procedure', 'Histopath', 'Consult', 'Other'].map(function (t) { return '<button type="button" class="chip' + (PL.type === t ? ' on' : '') + '" data-pt="' + t + '">' + TL[t] + '</button>'; }).join('') + '</div>') +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input id="plQ" placeholder="Search" value="' + esc(PL.q) + '" style="flex:1 1 220px">' +
-      (can ? '<button class="btn" id="plNew">+ Add ' + (PL.labOnly ? 'lab test' : 'item') + '</button>' : '') + '</div>' +
-      '<p class="hint">' + (can ? 'Type a new amount in the table. It saves by itself when you click away (you’ll see “Saved ✓”). Leave a senior fee blank if it’s the same as regular. These are defaults: amounts can still be changed on each entry.' : 'Only Admin and Secretary can change prices.') + '</p>';
+      (can ? '<button class="btn" id="plNew">+ Add ' + (PL.labOnly ? 'lab test' : 'item') + '</button>' : '') +
+      (allowed && !can ? '<button class="btn" id="plUnlock" style="background:#b3261e">🔒 Unlock to edit</button>' : '') +
+      (can ? '<button class="btn ghost" id="plLock">🔓 Lock</button>' : '') + '</div>' +
+      '<p class="hint">' + (can ? 'Type a new amount in the table. It saves by itself when you click away (you’ll see “Saved ✓”). Leave a senior fee blank if it’s the same as regular. These are defaults: amounts can still be changed on each entry.' : allowed ? 'Locked. Tap “Unlock to edit” and type your PIN to change prices.' : 'Only Admin and Secretary can change prices.') + '</p>';
     $$('#plTop [data-pt]').forEach(function (b) { b.onclick = function () { PL.type = b.getAttribute('data-pt'); priceList(); }; });
     var draw = function () {
       PL.q = $('#plQ').value; var w = PL.q.toLowerCase().split(/\s+/).filter(Boolean), cols = PCOLS[PL.type];
@@ -643,7 +668,7 @@
             var it = Object.assign({}, p); it[k] = inp.type === 'checkbox' ? inp.checked : raw === '' ? (/^sr/.test(k) ? null : 0) : num(raw);
             if (k === 'noSenior' && !inp.checked) it.senior = '';
             var flag = $('.saved', tr); flag.textContent = 'Saving…';
-            call('savePrice', { item: it }).then(function (list) {
+            call('savePrice', { item: it, pin: PL.pin }).then(function (list) {
               B.prices = list; p = list.filter(function (x) { return x.id === it.id; })[0] || p;
               var sh = shares(p); $('.sh1', tr).innerHTML = sh[0]; $('.sh2', tr).innerHTML = sh[1]; flag.textContent = 'Saved ✓';
               setTimeout(function () { if (flag.textContent === 'Saved ✓') flag.textContent = ''; }, 2500);
@@ -655,6 +680,13 @@
     };
     var tm; $('#plQ').oninput = function () { clearTimeout(tm); tm = setTimeout(draw, 200); };
     if (can) $('#plNew').onclick = function () { editPrice(null); };
+    if ($('#plUnlock')) $('#plUnlock').onclick = function () {
+      askPin('Unlock price list', 'Changing prices needs your PIN. It stays unlocked until you leave this page.').then(function (ap) {
+        if (!ap) return;
+        call('checkPin', { pin: ap.pin }).then(function () { PL.pin = ap.pin; priceList(); toast('Price list unlocked'); }).catch(fail);
+      });
+    };
+    if ($('#plLock')) $('#plLock').onclick = function () { PL.pin = ''; priceList(); };
     draw();
   }
   function editPrice(id) {
@@ -679,7 +711,7 @@
         groupPrice: $('#pe_groupPrice', m).value, hhPct: $('#pe_hhPct', m).value };
       ['name', 'group', 'category', 'regular', 'senior', 'sendOut', 'doctorPF', 'readersFee', 'rmtFee', 'pathoFee', 'aliases'].forEach(function (k) { it[k] = $('#pe_' + k, m).value; });
       ['srDoctorPF', 'srReadersFee', 'srRmtFee'].forEach(function (k) { var v = $('#pe_' + k, m).value.trim(); it[k] = v === '' ? null : v; });
-      call('savePrice', { item: it }).then(function (list) { B.prices = list; m.remove(); priceList(); toast('Price list saved'); }).catch(fail);
+      call('savePrice', { item: it, pin: PL.pin }).then(function (list) { B.prices = list; m.remove(); priceList(); toast('Price list saved'); }).catch(fail);
     };
   }
 
@@ -711,10 +743,13 @@
       if (!String(f.category).trim()) return toast('Pick a category', true);
       if (!(num(f.amount) > 0)) return toast('Type the amount', true);
       b.disabled = true; b.textContent = 'Saving…';
-      call('saveOther', { item: f }).then(function (r) {
+      (f.id ? askPin('Save changes', 'Editing saved misc income needs your PIN.') : Promise.resolve({ pin: '' })).then(function (ap) {
+      if (!ap) { b.disabled = false; b.textContent = 'Save'; return; }
+      call('saveOther', { item: f, pin: ap.pin }).then(function (r) {
         toast('Saved misc income ' + peso(r.amount));
         OI.f = { date: f.date, category: '', description: '', amount: '', receivedFrom: '', remarks: '' }; viewOth();
       }).catch(function (e) { b.disabled = false; b.textContent = 'Save'; fail(e); });
+      });
     };
     var load = function () {
       OI.from = $('#oF').value; OI.to = $('#oT').value; spin($('#oList'));
@@ -726,15 +761,16 @@
         var total = live.reduce(function (a, o) { return a + o.amount; }, 0), byCat = {};
         live.forEach(function (o) { byCat[o.category] = (byCat[o.category] || 0) + o.amount; });
         $('#oList').innerHTML = row('Total', peso(total), 'tot') + Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).map(function (k) { return row(esc(k), peso(byCat[k])); }).join('') +
-          (r.list.length ? '<div class="scroll" style="margin-top:12px"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.edit ? '<th></th>' : '') + '</tr></thead><tbody>' +
+          (r.list.length ? '<div class="scroll" style="margin-top:12px"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.money ? '<th></th>' : '') + '</tr></thead><tbody>' +
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(sd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' +
               (o.description ? ' · ' + esc(o.description) : '') + '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.receivedFrom, o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td>' +
-              '<td class="n">' + peso(o.amount) + '</td>' + (B.perms.edit ? '<td class="n">' + (o.status === 'Void' ? '' : '<button class="chip" data-e="' + i + '">Edit</button> <button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
+              '<td class="n">' + peso(o.amount) + '</td>' + (B.perms.money ? '<td class="n">' + (o.status === 'Void' ? '' : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
             '</tbody></table></div>' : '<p class="hint">No misc income in this period.</p>');
         $$('#oList [data-e]').forEach(function (b) { b.onclick = function () { var o = r.list[+b.getAttribute('data-e')]; OI.f = Object.assign({}, o); viewOth(); window.scrollTo(0, 0); }; });
         $$('#oList [data-v]').forEach(function (b) { b.onclick = function () {
-          var o = r.list[+b.getAttribute('data-v')], why = prompt('Void ' + o.category + ' ' + peso(o.amount) + '? Reason:'); if (why === null) return;
-          call('voidOther', { id: o.id, reason: why }).then(function () { toast('Voided'); load(); }).catch(fail); }; });
+          var o = r.list[+b.getAttribute('data-v')];
+          askPin('Void ' + o.category + ' ' + peso(o.amount), 'It stays in the list as void and is no longer counted.', true).then(function (ap) {
+            if (ap) call('voidOther', { id: o.id, reason: ap.reason, pin: ap.pin }).then(function () { toast('Voided'); load(); }).catch(fail); }); }; });
       }).catch(fail);
     };
     $('#oF').onchange = load; $('#oT').onchange = load; load();
@@ -770,10 +806,13 @@
       if (!String(f.category).trim()) return toast('Pick a category', true);
       if (!(num(f.amount) > 0)) return toast('Type the amount', true);
       b.disabled = true; b.textContent = 'Saving…';
-      call('saveExp', { item: f }).then(function (r) {
+      (f.id ? askPin('Save changes', 'Editing a saved expense needs your PIN.') : Promise.resolve({ pin: '' })).then(function (ap) {
+      if (!ap) { b.disabled = false; b.textContent = 'Save expense'; return; }
+      call('saveExp', { item: f, pin: ap.pin }).then(function (r) {
         toast('Saved expense ' + peso(r.amount) + (r.from === 'HH' ? ' · deducted from HH' : r.from === 'USXR' ? ' · deducted from ultrasound / X-ray' : ' · out of pocket / c/o'));
         EX.f = { date: f.date, category: '', description: '', amount: '', from: 'None', paidBy: '', remarks: '' }; viewExp();
       }).catch(function (e) { b.disabled = false; b.textContent = 'Save expense'; fail(e); });
+      });
     };
     var load = function () {
       EX.from = $('#xF').value; EX.to = $('#xT').value; spin($('#xList'));
@@ -791,17 +830,18 @@
         var live = r.list.filter(function (o) { return o.status !== 'Void'; });
         var sumF = function (fr) { return live.filter(function (o) { return o.from === fr; }).reduce(function (a, o) { return a + o.amount; }, 0); };
         var tot = live.reduce(function (a, o) { return a + o.amount; }, 0), ded = sumF('HH'), usx = sumF('USXR');
-        $('#xList').innerHTML = (r.list.length ? '<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.edit ? '<th></th>' : '') + '</tr></thead><tbody>' +
+        $('#xList').innerHTML = (r.list.length ? '<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.money ? '<th></th>' : '') + '</tr></thead><tbody>' +
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(nd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' + (o.description ? ' · ' + esc(o.description) : '') +
               ' ' + (o.from === 'HH' ? '<span class="tg t-no">from HH</span>' : o.from === 'USXR' ? '<span class="tg t-Procedure">from US / X-ray</span>' : '<span class="tg t-Other">out of pocket' + (o.paidBy ? ': ' + esc(o.paidBy) : '') + '</span>') +
               '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td><td class="n">' + peso(o.amount) + '</td>' +
-              (B.perms.edit ? '<td class="n">' + (o.status === 'Void' ? '' : '<button class="chip" data-e="' + i + '">Edit</button> <button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
+              (B.perms.money ? '<td class="n">' + (o.status === 'Void' ? '' : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
             '</tbody></table></div>' : '<p class="hint">No expenses in this period.</p>') +
           '<div style="margin-top:10px">' + row('Deducted from HH', peso(ded)) + row('Deducted from ultrasound / X-ray', peso(usx)) + row('Out of pocket / c/o', peso(tot - ded - usx)) + row('Total expenses', peso(tot), 'tot') + '</div>';
         $$('#xList [data-e]').forEach(function (b) { b.onclick = function () { EX.f = Object.assign({}, r.list[+b.getAttribute('data-e')]); viewExp(); window.scrollTo(0, 0); }; });
         $$('#xList [data-v]').forEach(function (b) { b.onclick = function () {
-          var o = r.list[+b.getAttribute('data-v')], why = prompt('Void ' + o.category + ' ' + peso(o.amount) + '? Reason:'); if (why === null) return;
-          call('voidExp', { id: o.id, reason: why }).then(function () { toast('Voided'); load(); }).catch(fail); }; });
+          var o = r.list[+b.getAttribute('data-v')];
+          askPin('Void expense: ' + o.category + ' ' + peso(o.amount), 'It stays in the list as void and is no longer counted.', true).then(function (ap) {
+            if (ap) call('voidExp', { id: o.id, reason: ap.reason, pin: ap.pin }).then(function () { toast('Voided'); load(); }).catch(fail); }); }; });
       }).catch(fail);
     };
     $('#xF').onchange = load; $('#xT').onchange = load; load();
