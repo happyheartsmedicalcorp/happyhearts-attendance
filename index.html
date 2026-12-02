@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HappyHearts">
 <script src="config.js"></script>
-<script src="census.js?v=20261202-3"></script><!-- change the v= number after each update so browsers load the new file -->
+<script src="census.js?v=20261202-5"></script><!-- change the v= number after each update so browsers load the new file -->
 <meta name="theme-color" content="#0b57c2">
 <style>
 :root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--ink:#0d1626;--mute:#556075;--line:#dbe4f1;--pri:#0b57c2;--pri-ink:#fff;--acc:#0d1626;--ok:#17784e;--warn:#a35a00;--bad:#c8102e;--soft:#e5eefb}
@@ -297,7 +297,7 @@ const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter re
      Medtech: Time In + Lab prices. RMT / Employee: Time In only. */
   ((v==='entry'||v==='rec')&&(ST.user.role!=='employee'||TTL()==='radtech'))||
   ((v==='oth'||v==='cen'||v==='exp')&&ST.user.role!=='employee')||
-  (v==='pl'&&TTL()==='medtech'))));
+  false)));   /* Medtech, RMT, Employee: Time In only */
 const homeView=()=>ST&&ST.user.role==='admin'?'dash':'att';
 function show(v){
   if(!allowed(v))v=homeView();view=v;
