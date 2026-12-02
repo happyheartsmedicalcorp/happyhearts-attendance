@@ -13,8 +13,9 @@
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
   function r2(n) { return Math.round(n * 100) / 100; }
   function peso(n) { n = Number(n) || 0; return (n < 0 ? '−₱' : '₱') + Math.abs(n).toLocaleString('en-PH', { maximumFractionDigits: 2 }); }
-  function nd(s) { return s ? new Date(s + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
-  function sd(s) { return new Date(s + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); }
+  /* All dates show as month/day/year, e.g. 12/02/2026 */
+  function nd(s) { if (!s) return ''; var p = String(s).slice(0, 10).split('-'); return p.length === 3 ? p[1] + '/' + p[2] + '/' + p[0] : s; }
+  function sd(s) { return nd(s); }
   function lastDay(ym) { var p = ym.split('-'); return ym + '-' + new Date(Date.UTC(+p[0], +p[1], 0)).getUTCDate(); }
   function range(a, b) { return a === b ? nd(a) : nd(a) + ' – ' + nd(b); }
   function short(n) { return String(n).replace(/\s*\(.*\)\s*$/, '').replace(' with Platelet', ''); }
@@ -41,6 +42,8 @@
     'nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}',
     '.cz h2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}',
     '.cz .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}',
+    '.cz .grid3{display:grid;grid-template-columns:1.3fr .8fr .8fr;gap:10px}',
+    '@media(max-width:520px){.cz .grid3{grid-template-columns:1fr 1fr}.cz .grid3>div:first-child{grid-column:1/-1}}',
     '.cz .stats5{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}',
     '@media(min-width:720px){.cz .stats5{grid-template-columns:repeat(5,minmax(0,1fr))}.cz .cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.cz .cols2>.card{margin-bottom:0}.cz .cols2{margin-bottom:18px}}',
     '@media(min-width:980px){.cz-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}.cz-entry>div>.card:last-child{margin-bottom:0}.cz-right{position:sticky;top:12px}}',
@@ -98,7 +101,34 @@
   document.head.appendChild(css);
 
   /* ================================================================ ENTRY */
-  function blank() { return { id: null, date: B.today, labNo: '', labAuto: true, patient: '', age: '', sex: '', discountType: 'Regular', remarks: '', lines: [], tab: B.perms.types[0], q: '', group: '', hi: 0 }; }
+  function ageAt(bday, onDate) {
+    if (!bday || !onDate) return '';
+    var b = bday.split('-').map(Number), o = onDate.split('-').map(Number);
+    var m = (o[0] - b[0]) * 12 + (o[1] - b[1]) - (o[2] < b[2] ? 1 : 0);
+    return m < 0 ? '' : m < 12 ? m + ' mos' : String(Math.floor(m / 12));
+  }
+  /* Patient numbers: H = lab, P = procedure, C = consult only. Shown automatically; Edit lets staff type one. */
+  var NOS = [['labNo', 'Lab No.', 'H'], ['procNo', 'Procedure No.', 'P'], ['consultNo', 'Consult No.', 'C']];
+  function blankNos() { return { labNo: { v: '', auto: true }, procNo: { v: '', auto: true }, consultNo: { v: '', auto: true } }; }
+  function needed(lines) {
+    var t = lines.map(function (l) { return l.type; });
+    var lab = t.some(function (x) { return x === 'Lab' || x === 'Histopath' || x === 'Other'; }), proc = t.indexOf('Procedure') >= 0;
+    return { labNo: lab, procNo: proc, consultNo: t.length > 0 && !lab && !proc };
+  }
+  function renderNums() {
+    var e = E, el = $('#eNums'); if (!el) return;
+    var nd = needed(e.lines), show = NOS.filter(function (n) { return nd[n[0]]; });
+    el.innerHTML = show.length ? '<div class="grid2">' + show.map(function (n) {
+      var o = e.nos[n[0]], val = o.auto ? (o.v || (e.peek && e.peek.date === e.date ? e.peek[n[0]] : '…')) : o.v;
+      return '<div><label>' + n[1] + (o.auto ? ' <span style="font-weight:400">(auto)</span>' : '') + '</label><div class="labno"><input data-no="' + n[0] + '" value="' + esc(val) + '"' + (o.auto ? ' readonly' : '') + '>' +
+        (o.auto ? '<button type="button" class="btn ghost" data-noedit="' + n[0] + '">Edit</button>' : '') + '</div></div>';
+    }).join('') + '</div>' : '<p class="hint" style="margin:10px 0 0">Patient numbers (H lab · P procedure · C consult) appear when you add a test or service.</p>';
+    $$('[data-noedit]', el).forEach(function (b) { b.onclick = function () {
+      var k = b.getAttribute('data-noedit'), o = e.nos[k]; o.v = $('input[data-no="' + k + '"]', el).value; o.auto = false; renderNums();
+      var i = $('input[data-no="' + k + '"]', el); i.focus(); i.select(); }; });
+    $$('input[data-no]', el).forEach(function (i) { i.addEventListener('input', function () { e.nos[i.getAttribute('data-no')].v = i.value; }); });
+  }
+  function blank() { return { id: null, date: B.today, nos: blankNos(), peek: null, birthday: '', patient: '', age: '', sex: '', discountType: 'Regular', remarks: '', lines: [], tab: B.perms.types[0], q: '', group: '', hi: 0 }; }
 
   function viewEntry() {
     var el = $('#v-entry');
@@ -106,13 +136,14 @@
     var e = E, P = B.perms;
     el.innerHTML = '<div class="cz"><div class="cz-entry">' +
       '<div>' +
-        '<div class="card"><h2>' + (e.id ? 'Edit record' : 'New entry') + (e.id ? '<span class="tag warn">Editing ' + esc(e.labNo || '') + '</span>' : '') + '</h2>' +
-          '<div class="grid2"><div><label>Date of visit <span style="font-weight:400">(change for late entries)</span></label><input type="date" id="eDate" value="' + esc(e.date) + '" max="' + esc(B.today) + '"></div>' +
-          '<div><label>Lab / Ref No. <span style="font-weight:400">(auto)</span></label><div class="labno"><input id="eLab" value="' + esc(e.labNo) + '"' + (e.labAuto ? ' readonly' : '') + ' placeholder="auto">' +
-          (e.labAuto ? '<button type="button" class="btn ghost" id="eLabEdit">Edit</button>' : '') + '</div></div></div>' +
+        '<div class="card"><h2>' + (e.id ? 'Edit record' : 'New entry') + (e.id ? '<span class="tag warn">Editing</span>' : '') + '</h2>' +
+          '<div><div><label>Date of visit <span style="font-weight:400">(change for late entries)</span></label><input type="date" id="eDate" value="' + esc(e.date) + '" max="' + esc(B.today) + '"></div>' +
+          '</div><div id="eNums"></div>' +
           (e.date < B.today ? '<p class="warn" style="margin-top:8px">Late entry for ' + esc(nd(e.date)) + '. It will be counted on that date.</p>' : '') +
           '<div class="sug"><label>Patient name (Last, First)</label><input id="ePat" autocomplete="off" value="' + esc(e.patient) + '" placeholder="e.g. Dela Cruz, Juan"><div id="eSug"></div></div>' +
-          '<div class="grid2"><div><label>Age</label><input id="eAge" inputmode="numeric" value="' + esc(e.age) + '"></div>' +
+          '<div class="grid3"><div><label>Birthday</label><input type="date" id="eBday" value="' + esc(e.birthday) + '" max="' + esc(B.today) + '"></div>' +
+          '<div><label>Age' + (e.birthday ? ' <span style="font-weight:400">(from birthday)</span>' : '') + '</label><input id="eAge" inputmode="numeric" value="' + esc(e.birthday ? ageAt(e.birthday, e.date) : e.age) + '"' +
+          (e.birthday ? ' readonly style="background:#f6f8fb"' : ' placeholder="type age"') + '></div>' +
           '<div><label>Sex</label><select id="eSex"><option value=""></option><option' + (e.sex === 'F' ? ' selected' : '') + '>F</option><option' + (e.sex === 'M' ? ' selected' : '') + '>M</option></select></div></div>' +
           '<label>Discount</label><div class="seg2" id="eDisc">' + B.discounts.map(function (d) {
             return '<button type="button" class="chip' + (e.discountType === d ? ' on' : '') + '" data-d="' + d + '">' + DL[d] + '</button>'; }).join('') + '</div>' +
@@ -132,16 +163,20 @@
       '</div>' +
     '</div></div>';
 
-    var map = { eLab: 'labNo', ePat: 'patient', eAge: 'age', eSex: 'sex', eRem: 'remarks' };
+    var map = { ePat: 'patient', eAge: 'age', eSex: 'sex', eRem: 'remarks' };
     Object.keys(map).forEach(function (id) { $('#' + id).addEventListener('input', function () { e[map[id]] = this.value; }); });
-    $('#eDate').addEventListener('change', function () { if (!this.value) return; e.date = this.value; if (e.labAuto) e.labNo = ''; viewEntry(); });
-    if ($('#eLabEdit')) $('#eLabEdit').onclick = function () { e.labAuto = false; viewEntry(); var i = $('#eLab'); i.focus(); i.select(); };
-    if (e.labAuto && !e.labNo) call('peekLabNo', { date: e.date }).then(function (n) { if (E === e && e.labAuto) { e.labNo = n; var i = $('#eLab'); if (i) i.value = n; } }).catch(function () {});
+    $('#eBday').addEventListener('change', function () { e.birthday = this.value; viewEntry(); });
+    $('#eDate').addEventListener('change', function () { if (!this.value) return; e.date = this.value; viewEntry(); });
+    if (!e.peek || e.peek.date !== e.date) {
+      var d = e.date;
+      call('peekNos', { date: d }).then(function (p) { if (E === e && e.date === d) { p.date = d; e.peek = p; renderNums(); } }).catch(function () {});
+    }
     $('#ePat').addEventListener('input', suggest);
     $('#ePat').addEventListener('blur', function () { setTimeout(function () { var s = $('#eSug'); if (s) s.innerHTML = ''; }, 200); });
     $$('#eDisc .chip').forEach(function (b) { b.onclick = function () {
       e.discountType = b.getAttribute('data-d'); $$('#eDisc .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
-      if (e.discountType !== 'Other') e.lines.forEach(function (l) { l.charged = defCharged(l); applyFees(l); });
+      if (e.discountType !== 'Other') e.lines.forEach(function (l) { l.manual = false; l.charged = defCharged(l); applyFees(l); pctPF(l); });
+      reprice();
       lines(); }; });
     $$('#eTabs .chip').forEach(function (b) { b.onclick = function () {
       e.tab = b.getAttribute('data-t'); e.group = ''; e.q = ''; $('#eQ').value = '';
@@ -166,10 +201,10 @@
       call('searchPatients', { q: q }).then(function (list) {
         var s = $('#eSug'); if (!s) return;
         s.innerHTML = list.length ? '<div class="res">' + list.map(function (p, i) {
-          return '<div class="ri" data-i="' + i + '"><div>' + esc(p.name) + '<small>' + esc([p.age, p.sex].filter(Boolean).join(' / ')) + ' · ' + p.visits + ' visit' + (p.visits > 1 ? 's' : '') + ' · last ' + esc(nd(p.last)) + '</small></div></div>'; }).join('') + '</div>' : '';
+          return '<div class="ri" data-i="' + i + '"><div>' + esc(p.name) + '<small>' + esc([p.birthday ? 'born ' + nd(p.birthday) : '', p.age, p.sex].filter(Boolean).join(' / ')) + ' · ' + p.visits + ' visit' + (p.visits > 1 ? 's' : '') + ' · last ' + esc(nd(p.last)) + '</small></div></div>'; }).join('') + '</div>' : '';
         $$('.ri', s).forEach(function (r) { r.onmousedown = function () {
-          var p = list[+r.getAttribute('data-i')]; E.patient = p.name; E.age = p.age; E.sex = p.sex;
-          $('#ePat').value = p.name; $('#eAge').value = p.age; $('#eSex').value = p.sex; s.innerHTML = ''; }; });
+          var p = list[+r.getAttribute('data-i')]; E.patient = p.name; E.age = p.age; E.sex = p.sex; E.birthday = p.birthday || '';
+          s.innerHTML = ''; viewEntry(); }; });
       }).catch(function () {});
     }, 250);
   }
@@ -216,32 +251,50 @@
     l.rmtFee = sr && f.srRmtFee != null ? f.srRmtFee : f.rmtFee;
     l.doctorPF = sr && f.srDoctorPF != null ? f.srDoctorPF : f.doctorPF;
   }
+  /* Group prices: when the patient has 3 or more lab tests, or any package, tests with a group price use it.
+     No senior / PWD discount on group-priced tests, packages and items marked "No senior discount" (e.g. med cert). */
+  function groupMode() {
+    var labs = E.lines.filter(function (l) { return l.type === 'Lab'; });
+    return labs.length >= 3 || labs.some(function (l) { return l.isPackage; });
+  }
   function defCharged(l) {
     var d = E.discountType;
     if (d === 'Complimentary') return 0;
-    if (d === 'Senior' || d === 'PWD') return l.senior;
+    if ((d === 'Senior' || d === 'PWD') && !l.noSenior && !l.grouped) return l.senior;
     return l.price;
+  }
+  function pctPF(l) { if (num(l.hhPct) > 0) l.doctorPF = r2(num(l.charged) - num(l.charged) * num(l.hhPct) / 100); }
+  function reprice() {
+    var g = groupMode();
+    E.lines.forEach(function (l) {
+      if (l.solo == null) return;
+      l.grouped = g && l.type === 'Lab' && l.groupPrice > 0;
+      l.price = l.grouped ? l.groupPrice : l.solo;
+      if (E.discountType !== 'Other' && !l.manual) l.charged = defCharged(l);
+      pctPF(l);
+    });
   }
   function add(id) {
     var p = B.prices.filter(function (x) { return x.id === id; })[0]; if (!p) return;
-    var l = { type: p.type, group: p.group, item: p.name, price: p.regular, senior: p.senior, inHH: p.inHH, showRmt: p.rmtFee > 0,
+    var l = { type: p.type, group: p.group, item: p.name, price: p.regular, solo: p.regular, groupPrice: p.groupPrice, isPackage: p.group === 'Packages',
+      noSenior: p.noSenior || p.group === 'Packages', hhPct: p.hhPct, senior: p.senior, inHH: p.inHH, showRmt: p.rmtFee > 0,
       sendOut: p.sendOut, readersFee: p.readersFee, rmtFee: p.rmtFee, doctorPF: p.doctorPF, pathoFee: p.pathoFee, referralFee: 0,
       reader: '', rmt: '', doctor: '', pathologist: '', referredBy: '',
       fees: { readersFee: p.readersFee, rmtFee: p.rmtFee, doctorPF: p.doctorPF, srReadersFee: p.srReadersFee, srRmtFee: p.srRmtFee, srDoctorPF: p.srDoctorPF } };
-    l.charged = defCharged(l); applyFees(l); E.lines.push(l); lines();
+    l.charged = defCharged(l); applyFees(l); E.lines.push(l); reprice(); lines();
     toast('Added: ' + short(p.name));
   }
   function custom() {
     var e = E;
-    var m = modal('<h2>Item not in the list</h2><p class="hint">Type: <b>' + TL[e.tab] + '</b>. Ask Admin to add it to the Price list so it shows next time.</p>' +
+    var m = modal('<h2>Item not in the list</h2><p class="hint">Type: <b>' + TL[e.tab] + '</b>. It will be saved to the Price list when you save the entry, so it shows next time.</p>' +
       '<label>Name</label><input id="cN"><label>Regular price</label><input id="cP" inputmode="decimal">' +
       '<div class="grid2" style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn ghost" id="cX">Cancel</button><button class="btn" id="cOk">Add</button></div>');
     $('#cX', m).onclick = function () { m.remove(); };
     $('#cOk', m).onclick = function () {
       var n = $('#cN', m).value.trim(); if (!n) return toast('Type a name', true);
       var pr = num($('#cP', m).value);
-      var l = { type: e.tab, group: 'Other', item: n, price: pr, senior: r2(pr * 0.8), inHH: true, sendOut: 0, readersFee: 0, rmtFee: 0, doctorPF: 0, pathoFee: 0, referralFee: 0, reader: '', rmt: '', doctor: '', pathologist: '', referredBy: '' };
-      l.charged = defCharged(l); e.lines.push(l); m.remove(); lines();
+      var l = { custom: true, type: e.tab, group: 'Added items', item: n, price: pr, solo: pr, groupPrice: 0, senior: r2(pr * 0.8), inHH: true, sendOut: 0, readersFee: 0, rmtFee: 0, doctorPF: 0, pathoFee: 0, referralFee: 0, reader: '', rmt: '', doctor: '', pathologist: '', referredBy: '' };
+      l.charged = defCharged(l); e.lines.push(l); m.remove(); reprice(); lines();
     };
   }
   function lineHH(l) {
@@ -261,22 +314,25 @@
     $('#eLines').innerHTML = dl + (e.lines.length ? e.lines.map(function (l, i) {
       var f = fld(i, 'charged', 'Amount' + (num(l.price) !== num(l.charged) ? ' <span style="font-weight:400">(reg ' + peso(l.price) + ')</span>' : ''), l.charged);
       if (l.type === 'Lab' || l.type === 'Other') f += fld(i, 'sendOut', 'Send-out cost', l.sendOut);
-      if (l.type === 'Consult') f += fld(i, 'doctorPF', 'Doctor’s PF', l.doctorPF) + fld(i, 'doctor', 'Doctor', l.doctor, 'doctors');
+      if (l.type === 'Consult' || (l.type === 'Other' && (num(l.doctorPF) || num(l.hhPct)))) f += fld(i, 'doctorPF', 'Doctor’s PF' + (num(l.hhPct) ? ' (' + (100 - num(l.hhPct)) + '%)' : ''), l.doctorPF) + fld(i, 'doctor', 'Doctor', l.doctor, 'doctors');
       if (l.type === 'Procedure' && l.inHH !== false) f += fld(i, 'readersFee', 'Reader’s fee', l.readersFee) + fld(i, 'reader', 'Reader', l.reader, 'readers') +
         (num(l.rmtFee) || l.rmt || l.showRmt ? fld(i, 'rmtFee', 'RMT fee', l.rmtFee) + fld(i, 'rmt', 'RMT', l.rmt, 'rmts') : '');
       if (l.type === 'Histopath') f += fld(i, 'pathoFee', 'Patho fee', l.pathoFee) + fld(i, 'pathologist', 'Pathologist / lab', l.pathologist, 'pathologists') +
         fld(i, 'referralFee', 'Referral fee', l.referralFee) + fld(i, 'referredBy', 'Referred by', l.referredBy, 'referrers');
-      return '<div class="ln"><div class="hd"><span class="tg t-' + l.type + '">' + (l.type === 'Histopath' ? 'Histo' : l.type) + '</span><b>' + esc(l.item) + '</b><button type="button" class="x" data-del="' + i + '" aria-label="Remove">×</button></div>' +
+      var tags = (l.grouped ? ' <span class="tg t-Consult">group price</span>' : '') + ((l.noSenior || l.grouped) && (e.discountType === 'Senior' || e.discountType === 'PWD') ? ' <span class="tg t-Other">no senior discount</span>' : '') +
+        (num(l.hhPct) ? ' <span class="tg t-Other">HH ' + num(l.hhPct) + '%</span>' : '') + (l.custom ? ' <span class="tg t-Other">new item</span>' : '');
+      return '<div class="ln"><div class="hd"><span class="tg t-' + l.type + '">' + (l.type === 'Histopath' ? 'Histo' : l.type) + '</span><b>' + esc(l.item) + tags + '</b><button type="button" class="x" data-del="' + i + '" aria-label="Remove">×</button></div>' +
         '<div class="f">' + f + '</div><div class="net" id="czn' + i + '">' + netText(l) + '</div></div>';
     }).join('') : '<p class="hint">Nothing yet. Search on the left (or above on phones) and tap a test.</p>');
     $$('#eLines input[data-k]').forEach(function (inp) {
       inp.addEventListener('input', function () {
-        var i = +inp.getAttribute('data-i'), l = e.lines[i]; l[inp.getAttribute('data-k')] = inp.value;
+        var i = +inp.getAttribute('data-i'), l = e.lines[i], k = inp.getAttribute('data-k'); l[k] = inp.value;
+        if (k === 'charged') { l.manual = true; if (num(l.hhPct) > 0) { pctPF(l); var pf = $('#eLines input[data-i="' + i + '"][data-k="doctorPF"]'); if (pf) pf.value = l.doctorPF; } }
         $('#czn' + i).innerHTML = netText(l); sum();
       });
     });
-    $$('#eLines [data-del]').forEach(function (b) { b.onclick = function () { e.lines.splice(+b.getAttribute('data-del'), 1); lines(); }; });
-    sum();
+    $$('#eLines [data-del]').forEach(function (b) { b.onclick = function () { e.lines.splice(+b.getAttribute('data-del'), 1); reprice(); lines(); }; });
+    sum(); renderNums();
   }
   function sum() {
     var t = { reg: 0, paid: 0, so: 0, pf: 0, rd: 0, rmt: 0, pa: 0, rf: 0, no: 0, hh: 0 };
@@ -289,32 +345,47 @@
       (t.so ? row('Less send-out', peso(-t.so)) : '') + (t.pf ? row('Less doctor’s PF', peso(-t.pf)) : '') +
       (t.rd ? row('Less reader’s fee', peso(-t.rd)) : '') + (t.rmt ? row('Less RMT fee', peso(-t.rmt)) : '') +
       (t.pa ? row('Less patho fee', peso(-t.pa)) : '') + (t.rf ? row('Less referral fee', peso(-t.rf)) : '') +
-      (t.no ? row('Ultrasound / X-ray (not in HH)', peso(-t.no)) : '') + row('HappyHearts income', peso(t.hh), 'hh');
+      (t.no ? row('Not in HH income (US / X-ray / home service)', peso(-t.no)) : '') + row('HappyHearts income', peso(t.hh), 'hh');
   }
   function save() {
     var e = E, b = $('#eSave');
     if (!e.patient.trim()) return toast('Type the patient name', true);
     if (!e.lines.length) return toast('Add at least one test or service', true);
     b.disabled = true; b.textContent = 'Saving…';
-    var v = { id: e.id, date: e.date, labNo: e.labAuto && !e.id ? '' : e.labNo, patient: e.patient, age: e.age, sex: e.sex, discountType: e.discountType, remarks: e.remarks,
-      lines: e.lines.map(function (l) { return { type: l.type, group: l.group, item: l.item, recordedAs: l.recordedAs, price: num(l.price), charged: num(l.charged), inHH: l.inHH !== false,
+    var v = { id: e.id, date: e.date, labNo: e.nos.labNo.auto ? '' : e.nos.labNo.v, procNo: e.nos.procNo.auto ? '' : e.nos.procNo.v,
+      consultNo: e.nos.consultNo.auto ? '' : e.nos.consultNo.v, patient: e.patient, birthday: e.birthday, age: e.birthday ? ageAt(e.birthday, e.date) : e.age, sex: e.sex, discountType: e.discountType, remarks: e.remarks,
+      lines: e.lines.map(function (l) { return { custom: !!l.custom, hhPct: num(l.hhPct), type: l.type, group: l.group, item: l.item, recordedAs: l.recordedAs, price: num(l.price), charged: num(l.charged), inHH: l.inHH !== false,
         sendOut: num(l.sendOut), readersFee: num(l.readersFee), rmtFee: num(l.rmtFee), doctorPF: num(l.doctorPF), pathoFee: num(l.pathoFee), referralFee: num(l.referralFee),
         reader: l.reader, rmt: l.rmt, doctor: l.doctor, pathologist: l.pathologist, referredBy: l.referredBy }; }) };
     call('saveVisit', { visit: v }).then(function (r) {
       e.lines.forEach(function (l) { [['reader', 'readers'], ['rmt', 'rmts'], ['pathologist', 'pathologists'], ['referredBy', 'referrers'], ['doctor', 'doctors']].forEach(function (p) {
         var x = String(l[p[0]] || '').trim(); if (x && B.names[p[1]].indexOf(x) < 0) B.names[p[1]].push(x); }); });
-      toast('Saved ' + r.labNo + (B.perms.money ? ' · HappyHearts ' + peso(r.hhIncome) : '') + ' · patient counted');
+      if (r.prices) B.prices = r.prices;
+      toast('Saved ' + [r.labNo, r.procNo, r.consultNo].filter(Boolean).join(' · ') + (B.perms.money ? ' · HappyHearts ' + peso(r.hhIncome) : '') + ' · patient counted');
       E = blank(); viewEntry(); $('#ePat').focus();
     }).catch(function (err) { b.disabled = false; b.textContent = 'Save entry'; fail(err); });
   }
 
   /* ================================================================ RECORDS */
+  function nosText(v) { var t = [v.labNo, v.procNo, v.consultNo].filter(Boolean); return t.length ? ' · ' + esc(t.join(' · ')) : ''; }
+  function nosTags(v) { var t = [v.labNo, v.procNo, v.consultNo].filter(Boolean); return t.map(function (x) { return '<span class="tg t-Lab" style="font-size:12px">' + esc(x) + '</span>'; }).join(' '); }
+  /* Total of the records listed (not counting void). */
+  function recTotal(list) {
+    var live = list.filter(function (v) { return v.status !== 'Void' && !v.old; }), pts = {};
+    live.forEach(function (v) { pts[v.date + '|' + v.patient.toLowerCase().replace(/[^a-z]/g, '')] = 1; });
+    var h = '<div class="card tot2"><b>Total</b>' + row('Records', live.length + (list.length > live.length ? ' (+' + (list.length - live.length) + ' void)' : '')) + row('Patients', Object.keys(pts).length);
+    if (B.perms.money) {
+      var sumk = function (k) { return live.reduce(function (a, v) { return a + (num(v[k]) || 0); }, 0); };
+      h += row('Patients paid', peso(sumk('Collected') || sumk('Gross') - sumk('Discount'))) + row('HappyHearts income', peso(sumk('HHIncome')), 'tot');
+    }
+    return h + '</div>';
+  }
   function vlist(list) {
     var money = B.perms.money;
     return list.map(function (v) {
-      return '<div class="vc' + (v.status === 'Void' ? ' void' : '') + '" data-id="' + esc(v.id) + '"><div class="top"><div><b>' + esc(v.patient) + '</b><br><small>' + esc(nd(v.date)) +
-        (v.labNo ? ' · ' + esc(v.labNo) : '') + (v.discountType !== 'Regular' ? ' · ' + esc(DL[v.discountType] || v.discountType) : '') + (v.encodedBy ? ' · by ' + esc(v.encodedBy) : '') + '</small></div>' +
-        (money ? '<div style="text-align:right"><b>' + peso(v.HHIncome) + '</b><br><small>HappyHearts</small></div>' : '') + '</div>' +
+      return '<div class="vc' + (v.status === 'Void' ? ' void' : '') + '" data-id="' + esc(v.id) + '"><div class="top"><div>' + (v.old ? '<span class="tg t-Other">old record</span> ' : '') + nosTags(v) + (nosTags(v) ? '<br>' : '') + '<b>' + esc(v.patient) + '</b><br><small>' + esc(nd(v.date)) +
+        (v.discountType !== 'Regular' ? ' · ' + esc(DL[v.discountType] || v.discountType) : '') + (v.encodedBy ? ' · by ' + esc(v.encodedBy) : '') + '</small></div>' +
+        (money && !v.old ? '<div style="text-align:right"><small>Paid</small> <b>' + peso(v.Collected || v.Gross - v.Discount) + '</b><br><small>HappyHearts</small> <b>' + peso(v.HHIncome) + '</b></div>' : '') + '</div>' +
         '<div class="its">' + esc(v.items.map(function (i) { return short(i.item); }).join(', ')) + '</div>' +
         (v.needsReview ? '<div class="warn">Check: ' + esc(v.needsReview) + '</div>' : '') + '</div>';
     }).join('');
@@ -324,11 +395,11 @@
     REC = REC || { from: t, to: t, q: '' };
     el.innerHTML = '<div class="cz"><div class="card noprint"><h2>Records</h2><div class="grid2"><div><label>From</label><input type="date" id="rF" value="' + REC.from + '"></div>' +
       '<div><label>To</label><input type="date" id="rT" value="' + REC.to + '"></div></div>' +
-      '<label>Search patient name or Lab No. (all dates)</label><input id="rQ" value="' + esc(REC.q) + '" placeholder="e.g. Dela Cruz"></div><div id="rList"></div></div>';
+      '<label>Search patient name or reference no. (H, P or C), all dates</label><input id="rQ" value="' + esc(REC.q) + '" placeholder="e.g. Dela Cruz or H26-115"></div><div id="rList"></div></div>';
     var load = function () {
       REC = { from: $('#rF').value, to: $('#rT').value, q: $('#rQ').value }; spin($('#rList'));
       call('listVisits', REC).then(function (l) {
-        $('#rList').innerHTML = l.length ? '<p class="hint" style="margin:0 0 8px">' + l.length + ' record(s)' + (l.length === 300 ? ' (first 300)' : '') + '</p>' + vlist(l) : '<div class="card"><p class="hint" style="margin:0">No records.</p></div>';
+        $('#rList').innerHTML = l.length ? '<p class="hint" style="margin:0 0 8px">' + l.length + ' record(s)' + (l.length === 300 ? ' (first 300)' : '') + '</p>' + vlist(l) + recTotal(l) : '<div class="card"><p class="hint" style="margin:0">No records.</p></div>';
         $$('#rList .vc').forEach(function (c) { c.onclick = function () { openVisit(c.getAttribute('data-id')); }; });
       }).catch(fail);
     };
@@ -337,7 +408,7 @@
   }
   function openVisit(id) {
     call('getVisit', { id: id }).then(function (v) {
-      var money = B.perms.money;
+      var money = B.perms.money && !v.old;
       var rows = v.items.map(function (i) {
         var ex = [];
         if (money) {
@@ -355,21 +426,22 @@
           (money ? '<td class="n">' + (i.charged || i.price ? peso(i.charged || i.price) : '') + '</td><td class="n">' + (v.source === 'Imported' ? '' : peso(i.hhNet)) + '</td>' : '') + '</tr>';
       }).join('');
       var m = modal('<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h2 style="margin:0">' + esc(v.patient) + '</h2><p class="hint" style="margin:4px 0 0">' +
-        esc(nd(v.date)) + (v.labNo ? ' · ' + esc(v.labNo) : '') + (v.age || v.sex ? ' · ' + esc([v.age, v.sex].filter(Boolean).join('/')) : '') + ' · ' + esc(DL[v.discountType] || v.discountType) + '</p></div>' +
+        esc(nd(v.date)) + nosText(v) + (v.age || v.sex ? ' · ' + esc([v.age, v.sex].filter(Boolean).join('/')) : '') + (v.birthday ? ' · born ' + esc(nd(v.birthday)) : '') + ' · ' + esc(DL[v.discountType] || v.discountType) + '</p></div>' +
         '<button class="btn ghost" id="mX" style="min-height:40px;padding:8px 14px">Close</button></div>' +
         (v.status === 'Void' ? '<div class="warn">VOID: not counted in census or patient count.</div>' : '') + (v.needsReview ? '<div class="warn">Check: ' + esc(v.needsReview) + '</div>' : '') +
         '<div class="cz"><table class="t" style="margin-top:12px"><thead><tr><th>Test / service</th>' + (money ? '<th class="n">Charged</th><th class="n">HH</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table>' +
         (money ? '<div style="margin-top:12px">' + row('Total at regular price', peso(v.Gross)) + (v.Discount ? row('Discount', peso(-v.Discount)) : '') + row('Patient paid', peso(v.Collected || v.Gross - v.Discount)) +
           (v.SendOut ? row('Send-out', peso(-v.SendOut)) : '') + (v.DoctorPF ? row('Doctor’s PF', peso(-v.DoctorPF)) : '') + (v.ReadersFee ? row('Reader’s fee', peso(-v.ReadersFee)) : '') +
           (v.RMTFee ? row('RMT fee', peso(-v.RMTFee)) : '') + (v.PathoFee ? row('Patho fee', peso(-v.PathoFee)) : '') + (v.ReferralFee ? row('Referral fee', peso(-v.ReferralFee)) : '') +
-          (v.NotInHH ? row('Ultrasound / X-ray (not in HH)', peso(-v.NotInHH)) : '') + row('HappyHearts income', peso(v.HHIncome), 'tot') + '</div>' : '') + '</div>' +
+          (v.NotInHH ? row('Not in HH income (US / X-ray / home service)', peso(-v.NotInHH)) : '') + row('HappyHearts income', peso(v.HHIncome), 'tot') + '</div>' : '') + '</div>' +
         (v.remarks ? '<p><b>Remarks:</b> ' + esc(v.remarks) + '</p>' : '') +
-        '<p class="hint">Encoded by ' + esc(v.encodedBy || '—') + (v.source === 'Imported' ? ' · from the old Excel list' : '') + '</p>' +
-        (B.perms.edit && v.status !== 'Void' ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><button class="btn ghost" id="mVoid">Void</button><button class="btn" id="mEdit">Edit</button></div>' : ''));
+        '<p class="hint">Encoded by ' + esc(v.encodedBy || '—') + (v.source === 'Imported' ? ' · from the old Excel list' : '') + (v.old ? ' · old record: kept as a patient record only, not in the census or income' : '') + '</p>' +
+        (B.perms.edit && v.status !== 'Void' && !v.old ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><button class="btn ghost" id="mVoid">Void</button><button class="btn" id="mEdit">Edit</button></div>' : ''));
       $('#mX', m).onclick = function () { m.remove(); };
       if ($('#mEdit', m)) $('#mEdit', m).onclick = function () {
         m.remove(); E = blank();
-        Object.assign(E, { id: v.id, date: v.date, labNo: v.labNo, labAuto: false, patient: v.patient, age: v.age, sex: v.sex, discountType: 'Other', remarks: v.remarks.replace(/\s*\[edited by[^\]]*\]/g, '') });
+        var nos = blankNos(); NOS.forEach(function (n) { if (v[n[0]]) nos[n[0]] = { v: v[n[0]], auto: false }; });
+        Object.assign(E, { id: v.id, date: v.date, nos: nos, birthday: v.birthday || '', patient: v.patient, age: v.age, sex: v.sex, discountType: 'Other', remarks: v.remarks.replace(/\s*\[edited by[^\]]*\]/g, '') });
         E.lines = v.items.map(function (i) {
           var p = B.prices.filter(function (x) { return x.name === i.item; })[0];
           return { type: i.type, group: i.group, item: i.item, recordedAs: i.recordedAs, price: i.price, senior: p ? p.senior : r2(i.price * 0.8), inHH: i.inHH,
@@ -389,14 +461,14 @@
   /* ================================================================ CENSUS */
   function viewCen() {
     var el = $('#v-cen'), t = B.today;
-    REP = REP || { tab: 'rep', month: t.slice(0, 7), mode: +t.slice(8) <= 15 ? 'c1' : 'c2', from: t, to: t };
-    el.innerHTML = '<div class="cz"><div class="card noprint"><div class="seg2" style="margin-bottom:12px"><button class="chip' + (REP.tab === 'rep' ? ' on' : '') + '" data-tab="rep">Census &amp; income</button>' +
-      '<button class="chip' + (REP.tab === 'pl' ? ' on' : '') + '" data-tab="pl">Price list</button></div><div id="cTop"></div></div><div id="cBody"></div></div>';
-    $$('#v-cen [data-tab]').forEach(function (b) { b.onclick = function () { REP.tab = b.getAttribute('data-tab'); viewCen(); }; });
-    if (REP.tab === 'pl') return priceList();
+    REP = REP || { tab: 'rep', month: t.slice(0, 7), mode: +t.slice(8) <= 15 ? 'c1' : 'c2', from: t, to: t, old: false };
+    var startYm = (B.censusStart || '2026-12-01').slice(0, 7);
+    el.innerHTML = '<div class="cz"><div class="card noprint"><div class="seg2" style="margin-bottom:10px"><button class="chip' + (!REP.old ? ' on' : '') + '" data-old="0">Census &amp; income</button>' +
+      '<button class="chip' + (REP.old ? ' on' : '') + '" data-old="1">Old records (before ' + esc(nd(B.censusStart || '2026-12-01')) + ')</button></div><div id="cTop"></div></div><div id="cBody"></div></div>';
+    $$('#v-cen [data-old]').forEach(function (b) { b.onclick = function () { REP.old = b.getAttribute('data-old') === '1'; REP.month = REP.old ? '2026-11' : t.slice(0, 7); REP.mode = 'month'; viewCen(); }; });
     $('#cTop').innerHTML = '<div class="seg2" id="pMode"><button class="chip" data-m="today">Today</button><button class="chip" data-m="c1">1–15</button><button class="chip" data-m="c2">16–end</button>' +
       '<button class="chip" data-m="month">Whole month</button><button class="chip" data-m="custom">Custom</button></div>' +
-      '<div class="grid2" style="margin-top:6px"><div><label>Month</label><input type="month" id="pMonth" value="' + REP.month + '"></div><div style="display:flex;align-items:flex-end"><button class="btn ghost" style="width:100%" onclick="window.print()">Print / save PDF</button></div></div>' +
+      '<div class="grid2" style="margin-top:6px"><div><label>Month</label><input type="month" id="pMonth" value="' + REP.month + '"' + (REP.old ? ' max="' + startYm + '"' : ' min="' + startYm + '"') + '></div><div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" id="pRefresh" style="flex:1">↻ Refresh</button><button class="btn ghost" style="flex:1" onclick="window.print()">Print / PDF</button></div></div>' +
       '<div class="grid2" id="pCustom" hidden><div><label>From</label><input type="date" id="pF" value="' + REP.from + '"></div><div><label>To</label><input type="date" id="pT" value="' + REP.to + '"></div></div>';
     var run = function () {
       var ym = REP.month, f, to;
@@ -404,10 +476,11 @@
       else if (REP.mode === 'c2') { f = ym + '-16'; to = lastDay(ym); } else if (REP.mode === 'month') { f = ym + '-01'; to = lastDay(ym); } else { f = REP.from; to = REP.to; }
       $$('#pMode .chip').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === REP.mode); });
       $('#pCustom').hidden = REP.mode !== 'custom'; $('#pMonth').disabled = REP.mode === 'today' || REP.mode === 'custom';
-      spin($('#cBody')); call('report', { from: f, to: to }).then(report).catch(fail);
+      spin($('#cBody')); call('report', { from: f, to: to, old: REP.old }).then(report).catch(fail);
     };
     $$('#pMode .chip').forEach(function (b) { b.onclick = function () { REP.mode = b.getAttribute('data-m'); run(); }; });
     $('#pMonth').onchange = function () { if (this.value) REP.month = this.value; run(); };
+    $('#pRefresh').onclick = function () { run(); toast('Census updated'); };
     $('#pF').onchange = function () { REP.from = this.value; run(); };
     $('#pT').onchange = function () { REP.to = this.value; run(); };
     run();
@@ -417,13 +490,18 @@
       (list && list.length ? list.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None</p>') + '</div>';
   }
   function report(c) {
-    var T = c.totals, h = '<h2 style="margin:0 0 12px">' + esc(range(c.from, c.to)) + '</h2>';
+    if (c.old) c.money = false;   /* old records: patient census only, money details hidden */
+    var T = c.totals, h = '<h2 style="margin:0 0 12px">' + esc(range(c.from, c.to)) + (c.old ? ' · old records (patients and tests only)' : '') + '</h2>';
+    if (!c.old && c.from > c.to) h += '<p class="hint">The census starts on ' + esc(nd(c.start)) + '. Use “Old records” for earlier months.</p>';
     if (c.money) {
       var totalCard = '<div class="card tot2"><div><b>HappyHearts total income</b> · ' + esc(range(c.from, c.to)) + '</div><div class="big">' + peso(T.TotalIncome) + '</div>' +
         row('Laboratory (after send-out)', peso(T.LabNet)) + row('Consultations (clinic share)', peso(T.ConsultNet)) +
         row('ECG / 2D Echo (after reader &amp; RMT)', peso(T.ProcedureNet)) + row('Histopath (after patho &amp; referral)', peso(T.HistoNet)) +
         (T.OtherNet ? row('Other services (clearances, certificates)', peso(T.OtherNet)) : '') +
-        row('Other income (not from patient entries)', peso(T.OtherIncome)) + '</div>';
+        row('Misc income (not from patient entries)', peso(T.OtherIncome)) +
+        row('Less expenses deducted from HH', peso(-T.ExpDeducted)) + row('Net income', peso(T.NetIncome), 'tot') +
+        '<div style="margin-top:12px;padding-top:6px;border-top:2px dashed var(--line)"><div class="hint" style="margin:0 0 4px">Separate, not included in the total above</div>' +
+        row('Ultrasound collections', peso(T.Ultrasound)) + row('X-ray collections', peso(T.Xray)) + row('Ultrasound + X-ray', peso(T.Ultrasound + T.Xray), 'tot') + '</div></div>';
     }
     h += '<div class="stats5">' + stat(c.patients, 'Patients') + stat(c.counts.Lab, 'Lab tests') + stat(c.counts.Consult, 'Consults') +
       stat(c.counts.Procedure, 'Procedures') + stat(c.counts.Histopath, 'Histopath') + '</div>';
@@ -435,16 +513,19 @@
       };
       h += '<div class="cols2"><div class="card"><h2>Collections</h2>' + row('Total at regular price', peso(T.Gross)) + row('Discounts (senior, PWD, free, custom)', peso(-T.Discount)) +
         row('Collected from patients', peso(T.Collected), 'tot') + row('Send-out costs (lab)', peso(-T.SendOut)) +
-        row('Ultrasound &amp; X-ray (not in HH income)', peso(T.NotInHH)) + '</div>' +
+        row('Not in HH income (ultrasound, X-ray, home service)', peso(T.NotInHH)) +
+        (c.notInHH && c.notInHH.length ? c.notInHH.map(function (d) { return row('&nbsp;&nbsp;· ' + esc(d.name), peso(d.amount)); }).join('') : '') + '</div>' +
         '<div class="card"><h2>Consultations</h2>' + row('Doctor’s PF', peso(T.DoctorPF)) + row('HappyHearts share', peso(T.ConsultNet), 'tot') + gt(g('Consult'), 'Doctor') +
         (c.doctors.length ? '<p class="hint" style="margin-top:12px">Doctor’s PF by doctor</p>' + c.doctors.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '') + '</div></div>';
       h += '<div class="cols2"><div class="card"><h2>Procedures</h2>' + row('Reader’s fees', peso(T.ReadersFee)) + row('RMT fees', peso(T.RMTFee)) + row('HappyHearts share (ECG / 2D Echo)', peso(T.ProcedureNet), 'tot') +
         gt(g('Procedure'), 'Reader + RMT') +
         (c.readers.length ? '<p class="hint" style="margin-top:12px">Reader’s fee by reader</p>' + c.readers.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '') +
         (c.rmts.length ? '<p class="hint" style="margin-top:12px">RMT fee by RMT</p>' + c.rmts.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '') + '</div>' +
-        '<div class="card"><h2>Other income</h2>' + row('Total other income', peso(T.OtherIncome), 'tot') +
+        '<div class="card"><h2>Misc income</h2>' + row('Total misc income', peso(T.OtherIncome), 'tot') +
         (c.otherByCategory.length ? c.otherByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') +
-        '<p class="hint">Encoded in the <b>Other income</b> tab. Included in total income, not in the patient count.</p></div>' +
+        '<p class="hint">Encoded in the <b>Misc</b> tab. Included in total income, not in the patient count.</p></div>' +
+        '<div class="card"><h2>Expenses</h2>' + row('Deducted from HH income', peso(T.ExpDeducted), 'tot') + row('Out of pocket / c/o (not deducted)', peso(T.ExpOutOfPocket)) +
+        (c.expByCategory.length ? c.expByCategory.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '<p class="hint">None in this period.</p>') + '</div>' +
         '<div class="card"><h2>Histopathology</h2>' + row('Collected', peso(g('Histopath').reduce(function (a, x) { return a + x.charged; }, 0))) + row('Patho fee', peso(-T.PathoFee)) +
         row('Referral fee', peso(-T.ReferralFee)) + row('HappyHearts earnings', peso(T.HistoNet), 'tot') +
         (c.pathologists.length ? '<p class="hint" style="margin-top:12px">Patho fee by pathologist</p>' + c.pathologists.map(function (d) { return row(esc(d.name), peso(d.amount)); }).join('') : '') +
@@ -453,11 +534,11 @@
     h += '<div class="card"><h2>Tests &amp; services done</h2>' + (c.items.length ? '<div class="scroll"><table class="t"><thead><tr><th>Item</th><th class="n">No.</th>' + (c.money ? '<th class="n">Collected</th><th class="n">HH</th>' : '') + '</tr></thead><tbody>' +
       c.items.map(function (i) { return '<tr><td><span class="tg t-' + i.type + '">' + (i.type === 'Histopath' ? 'Histo' : i.type) + '</span> ' + esc(i.item) + '</td><td class="n">' + i.count + '</td>' +
         (c.money ? '<td class="n">' + (i.charged ? peso(i.charged) : '—') + '</td><td class="n">' + (i.inHH ? (i.hhNet ? peso(i.hhNet) : '—') : '<span class="tg t-no">not in HH</span>') + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>' +
-      (c.money ? '<p class="hint">Old Excel records (Aug–Nov 2026) count each test, but their money was recorded per patient, so per-test amounts show “—”.</p>' : '') : '<p class="hint">No entries in this period.</p>') + '</div>';
+      '' : '<p class="hint">No entries in this period.</p>') + '</div>';
     if (c.daily.length) h += '<div class="card"><h2>Daily breakdown</h2><div class="scroll"><table class="t"><thead><tr><th>Date</th><th class="n">Patients</th><th class="n">Lab</th><th class="n">Consult</th><th class="n">Proc</th><th class="n">Histo</th>' +
-      (c.money ? '<th class="n">HH income</th><th class="n">Other income</th><th class="n">Total</th><th class="n">Doctor PF</th><th class="n">Reader + RMT</th><th class="n">US / X-ray</th>' : '') + '</tr></thead><tbody>' +
+      (c.money ? '<th class="n">HH income</th><th class="n">Misc income</th><th class="n">Expenses (ded.)</th><th class="n">Net</th><th class="n">Doctor PF</th><th class="n">Reader + RMT</th><th class="n">US / X-ray</th>' : '') + '</tr></thead><tbody>' +
       c.daily.map(function (d) { return '<tr><td style="white-space:nowrap">' + esc(sd(d.date)) + '</td><td class="n">' + d.patients + '</td><td class="n">' + d.Lab + '</td><td class="n">' + d.Consult + '</td><td class="n">' + d.Procedure + '</td><td class="n">' + d.Histopath + '</td>' +
-        (c.money ? '<td class="n">' + peso(d.HHIncome) + '</td><td class="n">' + peso(d.OtherIncome) + '</td><td class="n"><b>' + peso(d.TotalIncome) + '</b></td><td class="n">' + peso(d.DoctorPF) + '</td><td class="n">' + peso(d.ReadersFee + d.RMTFee) + '</td><td class="n">' + peso(d.NotInHH) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div></div>';
+        (c.money ? '<td class="n">' + peso(d.HHIncome) + '</td><td class="n">' + peso(d.OtherIncome) + '</td><td class="n">' + peso(-d.ExpDeducted) + '</td><td class="n"><b>' + peso(d.NetIncome) + '</b></td><td class="n">' + peso(d.DoctorPF) + '</td><td class="n">' + peso(d.ReadersFee + d.RMTFee) + '</td><td class="n">' + peso(d.NotInHH) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div></div>';
     if (c.money) h += totalCard;
     $('#cBody').innerHTML = h;
   }
@@ -465,50 +546,57 @@
   /* ---------- price list ---------- */
   /* Price list: type the new amount straight in the table; it saves when you leave the box. Blank senior fee = same as regular. */
   var PCOLS = {
-    Lab: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['sendOut', 'Send-out cost']],
-    Other: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['sendOut', 'Send-out cost']],
+    Lab: [['regular', 'Solo price'], ['groupPrice', 'Group price (3+ tests / package)'], ['senior', 'Senior / PWD (solo)'], ['sendOut', 'Send-out cost'], ['noSenior', 'No senior discount', 'chk']],
+    Other: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['sendOut', 'Send-out cost'], ['doctorPF', 'Doctor PF'], ['hhPct', 'HH % of amount'], ['noSenior', 'No senior discount', 'chk']],
     Consult: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['doctorPF', 'Doctor PF (regular)'], ['srDoctorPF', 'Doctor PF (senior)']],
     Procedure: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['readersFee', 'Reader (regular)'], ['rmtFee', 'RMT (regular)'], ['srReadersFee', 'Reader (senior)'], ['srRmtFee', 'RMT (senior)']],
     Histopath: [['regular', 'Regular price'], ['senior', 'Senior / PWD price'], ['pathoFee', 'Patho fee']]
   };
   function shares(p) {
     if (!p.inHH) return ['not in HH', 'not in HH'];
+    if (p.hhPct > 0) return [peso(p.regular * p.hhPct / 100), peso(p.senior * p.hhPct / 100)];
     var sv = function (k) { return p['sr' + k.charAt(0).toUpperCase() + k.slice(1)] != null ? p['sr' + k.charAt(0).toUpperCase() + k.slice(1)] : p[k]; };
     var reg = p.regular - p.sendOut - p.readersFee - p.rmtFee - p.doctorPF - p.pathoFee;
     var sen = p.senior - p.sendOut - sv('readersFee') - sv('rmtFee') - sv('doctorPF') - p.pathoFee;
     return [peso(reg), peso(sen)];
   }
+  function viewPl() {
+    $('#v-pl').innerHTML = '<div class="cz"><div class="card"><h2>Price list</h2><div id="plTop"></div></div><div id="plBody"></div></div>';
+    priceList();
+  }
   function priceList() {
     var can = B.perms.prices;
     PL.type = PL.type || 'Lab';
-    $('#cTop').innerHTML = '<div class="seg2">' + B.types.map(function (t) { return '<button type="button" class="chip' + (PL.type === t ? ' on' : '') + '" data-pt="' + t + '">' + TL[t] + '</button>'; }).join('') + '</div>' +
+    $('#plTop').innerHTML = '<div class="seg2">' + B.types.map(function (t) { return '<button type="button" class="chip' + (PL.type === t ? ' on' : '') + '" data-pt="' + t + '">' + TL[t] + '</button>'; }).join('') + '</div>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input id="plQ" placeholder="Search" value="' + esc(PL.q) + '" style="flex:1 1 220px">' +
       (can ? '<button class="btn" id="plNew">+ Add item</button>' : '') + '</div>' +
       '<p class="hint">' + (can ? 'Type a new amount in the table. It saves by itself when you click away (you’ll see “Saved ✓”). Leave a senior fee blank if it’s the same as regular. These are defaults: amounts can still be changed on each entry.' : 'Only Admin and Secretary can change the price list.') + '</p>';
-    $$('#cTop [data-pt]').forEach(function (b) { b.onclick = function () { PL.type = b.getAttribute('data-pt'); priceList(); }; });
+    $$('#plTop [data-pt]').forEach(function (b) { b.onclick = function () { PL.type = b.getAttribute('data-pt'); priceList(); }; });
     var draw = function () {
       PL.q = $('#plQ').value; var w = PL.q.toLowerCase().split(/\s+/).filter(Boolean), cols = PCOLS[PL.type];
       var list = B.prices.filter(function (p) { if (p.type !== PL.type) return false; var h = (p.name + ' ' + p.aliases + ' ' + p.category + ' ' + p.group).toLowerCase(); return w.every(function (x) { return h.indexOf(x) >= 0; }); });
-      $('#cBody').innerHTML = '<div class="card"><div class="scroll" style="max-height:70vh"><table class="t pl"><thead><tr><th>Item</th>' + cols.map(function (c) { return '<th class="n">' + c[1] + '</th>'; }).join('') +
+      $('#plBody').innerHTML = '<div class="card"><div class="scroll" style="max-height:70vh"><table class="t pl"><thead><tr><th>Item</th>' + cols.map(function (c) { return '<th class="n">' + c[1] + '</th>'; }).join('') +
         '<th class="n">Clinic share (reg)</th><th class="n">Clinic share (senior)</th>' + (can ? '<th></th>' : '') + '</tr></thead><tbody>' +
         list.map(function (p) {
           var sh = shares(p);
           return '<tr class="' + (p.active ? '' : 'void') + '" data-id="' + esc(p.id) + '"><td class="nm">' + esc(p.name) + '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc(p.category) + (p.inHH ? '' : ' · not in HH income') + '</div></td>' +
             cols.map(function (c) {
-              var v = p[c[0]] == null ? '' : p[c[0]];
+              if (c[2] === 'chk') return '<td class="n"><input type="checkbox" data-k="' + c[0] + '" style="width:20px;min-height:20px"' + (p[c[0]] ? ' checked' : '') + (can ? '' : ' disabled') + '></td>';
+              var v = p[c[0]] == null || (c[0] === 'groupPrice' || c[0] === 'hhPct') && !p[c[0]] ? '' : p[c[0]];
               return '<td class="n">' + (can ? '<input data-k="' + c[0] + '" inputmode="decimal" value="' + esc(v) + '"' + (/^sr/.test(c[0]) ? ' placeholder="same"' : '') + '>' : (v === '' ? 'same' : peso(v))) + '</td>';
             }).join('') +
             '<td class="n sh1">' + sh[0] + '</td><td class="n sh2">' + sh[1] + '</td>' + (can ? '<td class="n"><button class="chip" data-more>More</button> <span class="saved"></span></td>' : '') + '</tr>';
         }).join('') + '</tbody></table></div>' + (list.length ? '' : '<p class="hint">No items.</p>') + '</div>';
       if (!can) return;
-      $$('#cBody tr[data-id]').forEach(function (tr) {
+      $$('#plBody tr[data-id]').forEach(function (tr) {
         var p = B.prices.filter(function (x) { return x.id === tr.getAttribute('data-id'); })[0];
         $('[data-more]', tr).onclick = function () { editPrice(p.id); };
         $$('input[data-k]', tr).forEach(function (inp) {
           inp.addEventListener('change', function () {
-            var k = inp.getAttribute('data-k'), raw = inp.value.trim();
+            var k = inp.getAttribute('data-k'), raw = inp.type === 'checkbox' ? '' : inp.value.trim();
             if (raw !== '' && !isFinite(parseFloat(raw))) { toast('Numbers only', true); return; }
-            var it = Object.assign({}, p); it[k] = raw === '' ? (/^sr/.test(k) ? null : 0) : num(raw);
+            var it = Object.assign({}, p); it[k] = inp.type === 'checkbox' ? inp.checked : raw === '' ? (/^sr/.test(k) ? null : 0) : num(raw);
+            if (k === 'noSenior' && !inp.checked) it.senior = '';
             var flag = $('.saved', tr); flag.textContent = 'Saving…';
             call('savePrice', { item: it }).then(function (list) {
               B.prices = list; p = list.filter(function (x) { return x.id === it.id; })[0] || p;
@@ -525,7 +613,7 @@
     draw();
   }
   function editPrice(id) {
-    var p = id ? B.prices.filter(function (x) { return x.id === id; })[0] : { type: 'Lab', group: '', category: '', name: '', regular: 0, senior: '', sendOut: 0, readersFee: 0, rmtFee: 0, doctorPF: 0, pathoFee: 0, srReadersFee: null, srRmtFee: null, srDoctorPF: null, inHH: true, aliases: '', active: true };
+    var p = id ? B.prices.filter(function (x) { return x.id === id; })[0] : { type: 'Lab', group: '', category: '', name: '', regular: 0, senior: '', sendOut: 0, readersFee: 0, rmtFee: 0, doctorPF: 0, pathoFee: 0, groupPrice: '', hhPct: '', noSenior: false, srReadersFee: null, srRmtFee: null, srDoctorPF: null, inHH: true, aliases: '', active: true };
     var f = function (k, l, dec) { return '<div><label>' + l + '</label><input id="pe_' + k + '" value="' + esc(p[k]) + '"' + (dec ? ' inputmode="decimal"' : '') + '></div>'; };
     var g = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px';
     var m = modal('<h2>' + (id ? 'Edit price' : 'New item') + '</h2>' + f('name', 'Name') +
@@ -534,13 +622,16 @@
       '<p class="hint" style="margin:14px 0 0">Fees taken out of each entry. HappyHearts gets the rest. Leave a senior fee blank if it’s the same as regular.</p>' +
       '<div style="' + g + '">' + f('sendOut', 'Send-out cost', 1) + f('pathoFee', 'Patho fee', 1) + f('doctorPF', 'Doctor’s PF', 1) + f('srDoctorPF', 'Doctor’s PF (senior)', 1) +
         f('readersFee', 'Reader’s fee', 1) + f('srReadersFee', 'Reader’s fee (senior)', 1) + f('rmtFee', 'RMT fee', 1) + f('srRmtFee', 'RMT fee (senior)', 1) + '</div>' +
+      '<div style="' + g + '">' + f('groupPrice', 'Group price (3+ lab tests / package)', 1) + f('hhPct', 'HH % of amount (e.g. 20 for clearances)', 1) + '</div>' +
       f('aliases', 'Other names for search (comma separated)') +
+      '<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pe_noSenior" style="width:22px;min-height:22px"' + (p.noSenior ? ' checked' : '') + '> No senior / PWD discount</label>' +
       '<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pe_inHH" style="width:22px;min-height:22px"' + (p.inHH ? ' checked' : '') + '> Counts in HappyHearts income</label>' +
       '<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pe_active" style="width:22px;min-height:22px"' + (p.active ? ' checked' : '') + '> Active (shows in Entry)</label>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn ghost" id="peX">Cancel</button><button class="btn" id="peOk">Save</button></div>');
     $('#peX', m).onclick = function () { m.remove(); };
     $('#peOk', m).onclick = function () {
-      var it = { id: id, type: $('#pe_type', m).value, inHH: $('#pe_inHH', m).checked, active: $('#pe_active', m).checked };
+      var it = { id: id, type: $('#pe_type', m).value, inHH: $('#pe_inHH', m).checked, active: $('#pe_active', m).checked, noSenior: $('#pe_noSenior', m).checked,
+        groupPrice: $('#pe_groupPrice', m).value, hhPct: $('#pe_hhPct', m).value };
       ['name', 'group', 'category', 'regular', 'senior', 'sendOut', 'doctorPF', 'readersFee', 'rmtFee', 'pathoFee', 'aliases'].forEach(function (k) { it[k] = $('#pe_' + k, m).value; });
       ['srDoctorPF', 'srReadersFee', 'srRmtFee'].forEach(function (k) { var v = $('#pe_' + k, m).value.trim(); it[k] = v === '' ? null : v; });
       call('savePrice', { item: it }).then(function (list) { B.prices = list; m.remove(); priceList(); toast('Price list saved'); }).catch(fail);
@@ -554,7 +645,7 @@
     OI = OI || { from: t.slice(0, 7) + '-01', to: lastDay(t.slice(0, 7)), f: { date: t, category: '', description: '', amount: '', receivedFrom: '', remarks: '' } };
     var f = OI.f;
     el.innerHTML = '<div class="cz"><div class="cz-entry">' +
-      '<div><div class="card"><h2>' + (f.id ? 'Edit other income' : 'Add other income') + '</h2>' +
+      '<div><div class="card"><h2>' + (f.id ? 'Edit misc income' : 'Add misc income') + '</h2>' +
         '<p class="hint" style="margin:0">Money received that is not from a patient entry: rentals, certificates, supplies sold, etc. It is added to HappyHearts total income but not to the patient count.</p>' +
         '<div class="grid2"><div><label>Date</label><input type="date" id="oDate" value="' + esc(f.date) + '"></div>' +
         '<div><label>Amount (₱)</label><input id="oAmt" inputmode="decimal" value="' + esc(f.amount) + '"></div></div>' +
@@ -565,7 +656,7 @@
         '<label>Remarks</label><input id="oRem" value="' + esc(f.remarks) + '" placeholder="optional, e.g. OR no.">' +
         '<div class="grid2" style="margin-top:16px"><button type="button" class="btn ghost" id="oClear">' + (f.id ? 'Cancel edit' : 'Clear') + '</button><button type="button" class="btn" id="oSave">Save</button></div>' +
       '</div></div>' +
-      '<div><div class="card"><h2>Other income list</h2><div class="grid2"><div><label>From</label><input type="date" id="oF" value="' + OI.from + '"></div><div><label>To</label><input type="date" id="oT" value="' + OI.to + '"></div></div><div id="oList" style="margin-top:12px"></div></div></div>' +
+      '<div><div class="card"><h2>Misc income list</h2><div class="grid2"><div><label>From</label><input type="date" id="oF" value="' + OI.from + '"></div><div><label>To</label><input type="date" id="oT" value="' + OI.to + '"></div></div><div id="oList" style="margin-top:12px"></div></div></div>' +
     '</div></div>';
     var keys = { oDate: 'date', oAmt: 'amount', oCat: 'category', oDesc: 'description', oFrom: 'receivedFrom', oRem: 'remarks' };
     Object.keys(keys).forEach(function (k) { $('#' + k).addEventListener('input', function () { f[keys[k]] = this.value; }); });
@@ -576,7 +667,7 @@
       if (!(num(f.amount) > 0)) return toast('Type the amount', true);
       b.disabled = true; b.textContent = 'Saving…';
       call('saveOther', { item: f }).then(function (r) {
-        toast('Saved other income ' + peso(r.amount));
+        toast('Saved misc income ' + peso(r.amount));
         OI.f = { date: f.date, category: '', description: '', amount: '', receivedFrom: '', remarks: '' }; viewOth();
       }).catch(function (e) { b.disabled = false; b.textContent = 'Save'; fail(e); });
     };
@@ -594,7 +685,7 @@
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(sd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' +
               (o.description ? ' · ' + esc(o.description) : '') + '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.receivedFrom, o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td>' +
               '<td class="n">' + peso(o.amount) + '</td>' + (B.perms.edit ? '<td class="n">' + (o.status === 'Void' ? '' : '<button class="chip" data-e="' + i + '">Edit</button> <button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
-            '</tbody></table></div>' : '<p class="hint">No other income in this period.</p>');
+            '</tbody></table></div>' : '<p class="hint">No misc income in this period.</p>');
         $$('#oList [data-e]').forEach(function (b) { b.onclick = function () { var o = r.list[+b.getAttribute('data-e')]; OI.f = Object.assign({}, o); viewOth(); window.scrollTo(0, 0); }; });
         $$('#oList [data-v]').forEach(function (b) { b.onclick = function () {
           var o = r.list[+b.getAttribute('data-v')], why = prompt('Void ' + o.category + ' ' + peso(o.amount) + '? Reason:'); if (why === null) return;
@@ -604,16 +695,85 @@
     $('#oF').onchange = load; $('#oT').onchange = load; load();
   }
 
+  /* ================================================================ EXPENSES */
+  var EX = null;
+  function viewExp() {
+    var el = $('#v-exp'), t = B.today;
+    EX = EX || { from: t.slice(0, 7) + '-01', to: lastDay(t.slice(0, 7)), f: { date: t, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' } };
+    var f = EX.f;
+    el.innerHTML = '<div class="cz"><div id="xSum"></div><div class="cz-entry">' +
+      '<div><div class="card"><h2>' + (f.id ? 'Edit expense' : 'Add expense') + '</h2>' +
+        '<div class="grid2"><div><label>Date</label><input type="date" id="xDate" value="' + esc(f.date) + '"></div>' +
+        '<div><label>Amount (₱)</label><input id="xAmt" inputmode="decimal" value="' + esc(f.amount) + '"></div></div>' +
+        '<label>Category</label><input id="xCat" list="czdl-xcat" value="' + esc(f.category) + '" placeholder="Pick or type a new one"><datalist id="czdl-xcat"></datalist><div class="chips cols" id="xChips"></div>' +
+        '<label>Description</label><input id="xDesc" value="' + esc(f.description) + '" placeholder="e.g. reagents for CBC, Meralco bill">' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);margin-top:16px;font-size:15px;background:#fff4f4;border:1px solid #f3c7cc;border-radius:12px;padding:12px">' +
+          '<input type="checkbox" id="xDed" style="width:22px;min-height:22px;margin-top:2px"' + (f.deduct ? ' checked' : '') + '><span><b>Deduct from HappyHearts income</b><br><span class="hint" style="margin:0">Leave unticked if it was paid out of pocket or c/o someone. It is recorded but not subtracted.</span></span></label>' +
+        '<div id="xPaidBox"' + (f.deduct ? ' hidden' : '') + '><label>Paid by / c/o</label><input id="xPaid" value="' + esc(f.paidBy) + '" placeholder="e.g. Dr. Cruz (out of pocket)"></div>' +
+        '<label>Remarks</label><input id="xRem" value="' + esc(f.remarks) + '" placeholder="optional, e.g. OR / receipt no.">' +
+        '<div class="grid2" style="margin-top:16px"><button type="button" class="btn ghost" id="xClear">' + (f.id ? 'Cancel edit' : 'Clear') + '</button><button type="button" class="btn" id="xSave" style="background:#b3261e">Save expense</button></div>' +
+      '</div></div>' +
+      '<div><div class="card"><h2>Expenses list</h2><div class="grid2"><div><label>From</label><input type="date" id="xF" value="' + EX.from + '"></div><div><label>To</label><input type="date" id="xT" value="' + EX.to + '"></div></div><div id="xList" style="margin-top:12px"></div></div></div>' +
+    '</div></div>';
+    var keys = { xDate: 'date', xAmt: 'amount', xCat: 'category', xDesc: 'description', xPaid: 'paidBy', xRem: 'remarks' };
+    Object.keys(keys).forEach(function (k) { $('#' + k).addEventListener('input', function () { f[keys[k]] = this.value; }); });
+    $('#xDed').onchange = function () { f.deduct = this.checked; $('#xPaidBox').hidden = f.deduct; };
+    $('#xClear').onclick = function () { EX.f = { date: t, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' }; viewExp(); };
+    $('#xSave').onclick = function () {
+      var b = $('#xSave');
+      if (!String(f.category).trim()) return toast('Pick a category', true);
+      if (!(num(f.amount) > 0)) return toast('Type the amount', true);
+      b.disabled = true; b.textContent = 'Saving…';
+      call('saveExp', { item: f }).then(function (r) {
+        toast('Saved expense ' + peso(r.amount) + (r.deduct ? ' · deducted from HH' : ' · out of pocket / c/o'));
+        EX.f = { date: f.date, category: '', description: '', amount: '', deduct: false, paidBy: '', remarks: '' }; viewExp();
+      }).catch(function (e) { b.disabled = false; b.textContent = 'Save expense'; fail(e); });
+    };
+    var load = function () {
+      EX.from = $('#xF').value; EX.to = $('#xT').value; spin($('#xList'));
+      call('listExp', { from: EX.from, to: EX.to }).then(function (r) {
+        var S = r.summary, card = function (label, x, sub) {
+          return '<div class="card" style="margin:0;border-color:#f3c7cc"><div class="hint" style="margin:0">' + label + ' · ' + esc(sub) + '</div><div style="font-size:26px;font-weight:700;color:#b3261e">' + peso(x.total) + '</div>' +
+            row('Deducted from HH', peso(x.deducted)) + row('Out of pocket / c/o', peso(x.oop)) + '</div>'; };
+        $('#xSum').innerHTML = '<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + card('Today', S.day, nd(r.today)) + card('This week', S.week, 'from ' + nd(S.weekFrom)) +
+          card('This month', S.month, nd(r.today).slice(0, 2) + '/' + r.today.slice(0, 4)) + '</div>';
+        $('#czdl-xcat').innerHTML = r.categories.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+        $('#xChips').innerHTML = r.categories.map(function (c) { return '<button type="button" class="chip' + (c === f.category ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
+        $$('#xChips .chip').forEach(function (b) { b.onclick = function () { f.category = b.getAttribute('data-c'); $('#xCat').value = f.category; $$('#xChips .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+        var live = r.list.filter(function (o) { return o.status !== 'Void'; });
+        var tot = live.reduce(function (a, o) { return a + o.amount; }, 0), ded = live.filter(function (o) { return o.deduct; }).reduce(function (a, o) { return a + o.amount; }, 0);
+        $('#xList').innerHTML = (r.list.length ? '<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.edit ? '<th></th>' : '') + '</tr></thead><tbody>' +
+            r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(nd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' + (o.description ? ' · ' + esc(o.description) : '') +
+              ' ' + (o.deduct ? '<span class="tg t-no">deducted</span>' : '<span class="tg t-Other">out of pocket' + (o.paidBy ? ': ' + esc(o.paidBy) : '') + '</span>') +
+              '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td><td class="n">' + peso(o.amount) + '</td>' +
+              (B.perms.edit ? '<td class="n">' + (o.status === 'Void' ? '' : '<button class="chip" data-e="' + i + '">Edit</button> <button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
+            '</tbody></table></div>' : '<p class="hint">No expenses in this period.</p>') +
+          '<div style="margin-top:10px">' + row('Deducted from HH', peso(ded)) + row('Out of pocket / c/o', peso(tot - ded)) + row('Total expenses', peso(tot), 'tot') + '</div>';
+        $$('#xList [data-e]').forEach(function (b) { b.onclick = function () { EX.f = Object.assign({}, r.list[+b.getAttribute('data-e')]); viewExp(); window.scrollTo(0, 0); }; });
+        $$('#xList [data-v]').forEach(function (b) { b.onclick = function () {
+          var o = r.list[+b.getAttribute('data-v')], why = prompt('Void ' + o.category + ' ' + peso(o.amount) + '? Reason:'); if (why === null) return;
+          call('voidExp', { id: o.id, reason: why }).then(function () { toast('Voided'); load(); }).catch(fail); }; });
+      }).catch(fail);
+    };
+    $('#xF').onchange = load; $('#xT').onchange = load; load();
+  }
+
   /* ================================================================ DASHBOARD CARD (admin) */
   function dash() {
     var el = document.getElementById('czDash'); if (!el) return;
     call('dash').then(function (d) {
-      el.innerHTML = '<div class="cz"><div class="card tot2"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><b>HappyHearts total income today</b>' +
+      var col = function (x) { return x || {}; }, D = col(d.day), W = col(d.week), M = col(d.month);
+      var tr = function (label, k, neg, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + [D, W, M].map(function (x) { return '<td class="n">' + peso(neg ? -x[k] : x[k]) + '</td>'; }).join('') + '</tr>'; };
+      el.innerHTML = '<div class="cz"><div class="card tot2"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Total income</h2>' +
         '<button class="btn ghost noprint" id="czOpen" style="background:#fff;min-height:36px;padding:6px 14px">Open census</button></div>' +
-        '<div class="big">' + peso(d.day.TotalIncome) + '</div>' +
-        row('This cut-off (' + esc(range(d.cutFrom, d.cutTo)) + ')', peso(d.cut.TotalIncome)) + row('This month', peso(d.month.TotalIncome)) +
-        (d.month.OtherIncome ? row('…of which other income this month', peso(d.month.OtherIncome)) : '') +
-        row('Today: patients · lab tests · consults · procedures', d.dayPatients + ' · ' + d.dayCounts.Lab + ' · ' + d.dayCounts.Consult + ' · ' + d.dayCounts.Procedure) + '</div></div>';
+        '<div class="scroll"><table class="t" style="margin-top:10px"><thead><tr><th></th><th class="n">Today<br><span style="font-weight:400">' + esc(nd(d.today)) + '</span></th>' +
+        '<th class="n">This week<br><span style="font-weight:400">from ' + esc(nd(d.weekFrom)) + '</span></th><th class="n">This month<br><span style="font-weight:400">' + esc(nd(d.monthFrom).slice(0, 2) + '/' + d.monthFrom.slice(0, 4)) + '</span></th></tr></thead><tbody>' +
+        '<tr><td>Patients</td><td class="n">' + d.dayPatients + '</td><td class="n">' + d.weekPatients + '</td><td class="n">' + d.monthPatients + '</td></tr>' +
+        tr('HappyHearts income (patients)', 'HHIncome') + tr('Misc income', 'OtherIncome') + tr('Total income', 'TotalIncome', false, 'b') +
+        tr('Less expenses deducted', 'ExpDeducted', true) + tr('<b>Net income</b>', 'NetIncome') + tr('Out-of-pocket expenses (not deducted)', 'ExpOutOfPocket') +
+        '<tr><td colspan="4" class="hint" style="padding-top:14px">Separate, not included in the totals above</td></tr>' +
+        tr('Ultrasound collections', 'Ultrasound') + tr('X-ray collections', 'Xray') +
+        '</tbody></table></div><p class="hint">Counted from ' + esc(nd(d.start)) + '.</p></div></div>';
       document.getElementById('czOpen').onclick = function () { window.HHC.show('cen'); };
     }).catch(function () { el.innerHTML = ''; });
   }
@@ -622,9 +782,9 @@
   window.CZ = {
     show: function (v) {
       var el = $('#v-' + v); if (!el) return; spin(el);
-      boot().then(function () { ({ entry: viewEntry, rec: viewRec, cen: viewCen, oth: viewOth })[v](); }).catch(function (e) { el.innerHTML = '<div class="card"><p class="msg err">' + esc(e.message) + '</p></div>'; });
+      boot().then(function () { ({ entry: viewEntry, rec: viewRec, cen: viewCen, oth: viewOth, pl: viewPl, exp: viewExp })[v](); }).catch(function (e) { el.innerHTML = '<div class="card"><p class="msg err">' + esc(e.message) + '</p></div>'; });
     },
     dash: dash,
-    reset: function () { B = null; E = null; REC = null; REP = null; OI = null; }
+    reset: function () { B = null; E = null; REC = null; REP = null; OI = null; EX = null; }
   };
 })();
