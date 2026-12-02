@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HappyHearts">
 <script src="config.js"></script>
+<script src="census.js"></script>
 <meta name="theme-color" content="#0b57c2">
 <style>
 :root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--ink:#0d1626;--mute:#556075;--line:#dbe4f1;--pri:#0b57c2;--pri-ink:#fff;--acc:#0d1626;--ok:#17784e;--warn:#a35a00;--bad:#c8102e;--soft:#e5eefb}
@@ -105,6 +106,10 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
     <button data-v="att" aria-current="true">Time In</button>
     <button data-v="pt" hidden>Patients</button>
     <button data-v="dash" hidden>Dashboard</button>
+    <button data-v="entry" hidden>Entry</button>
+    <button data-v="rec" hidden>Records</button>
+    <button data-v="cen" hidden>Census</button>
+    <button data-v="oth" hidden>Other income</button>
   </nav>
 </header>
 <main>
@@ -138,7 +143,8 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="mwrap" id="mPt"></div>
       <div class="count" id="ptTotal">0</div>
       <p class="hint" style="text-align:center;margin:0 0 18px" id="ptSub">patients today</p>
-      <button class="btn plus" id="bPlus">+1 Patient</button>
+      <p class="hint" style="text-align:center;margin:-10px 0 14px">Every saved entry in <b>Entry</b> counts the patient automatically (once per day). Tap +1 only for walk-ins with no entry.</p>
+      <button class="btn plus" id="bPlus">+1 Walk-in</button>
       <div class="row" style="justify-content:center;margin-top:14px"><button class="btn ghost" id="bUndo">Undo last +1</button></div>
       <div class="msg" id="ptmsg" style="text-align:center"></div>
     </div>
@@ -160,6 +166,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   </section>
 
   <section id="v-dash" hidden>
+    <div id="czDash"></div>
     <div class="card">
       <div class="row"><div><label for="sel">Date</label><input type="date" id="sel"></div><button class="btn ghost" id="bRefresh">Refresh</button></div>
       <h2 style="margin:18px 0 4px;font-size:16px">Work hours</h2>
@@ -197,6 +204,10 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="msg" id="devmsg"></div>
     </div>
   </section>
+  <section id="v-entry" hidden></section>
+  <section id="v-rec" hidden></section>
+  <section id="v-cen" hidden></section>
+  <section id="v-oth" hidden></section>
 </main>
 <script>
 {
@@ -213,6 +224,7 @@ const run=(fn,...args)=>{
     .then(r=>{if(!r.ok)throw new Error('Server error ('+r.status+'). Please try again.');return r.json()},e=>{throw new Error('No connection. Check the internet and try again.')})
     .then(j=>{if(!j||!j.ok)throw new Error((j&&j.error)||'Something went wrong.');return j.result});
 };
+window.HHC={run:(...a)=>run(...a),pin:()=>PIN,user:()=>ST&&ST.user,show:v=>show(v)};
 const errMsg=e=>(e&&e.message?e.message:String(e)).replace(/^Exception:\s*/,'');
 const store={get(){try{return localStorage.getItem('hh_pin')}catch(e){return null}},set(v){try{v?localStorage.setItem('hh_pin',v):(localStorage.removeItem('hh_pin'),localStorage.removeItem('hh_state'))}catch(e){}}};
 const memo={get(){try{return JSON.parse(localStorage.getItem('hh_state')||'null')}catch(e){return null}},set(s){try{if(store.get())localStorage.setItem('hh_state',JSON.stringify(s))}catch(e){}}};
@@ -265,19 +277,21 @@ document.addEventListener('pointermove',onPt,{passive:true});document.addEventLi
 const greet=()=>{const hr=Number(new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:TZ}));return hr<12?'Good morning':hr<18?'Good afternoon':'Good evening'};
 
 /* ---------- navigation ---------- */
-const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||(v==='pt'&&ST.user.role!=='employee')||(v==='dash'&&ST.user.role==='admin'));
+const CZV=['entry','rec','cen','oth'];
+const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||(v==='pt'&&ST.user.role!=='employee')||(v==='dash'&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(v!=='oth'||ST.user.role!=='employee')));
 const homeView=()=>ST&&ST.user.role==='admin'?'dash':'att';
 function show(v){
   if(!allowed(v))v=homeView();view=v;
   for(const b of document.querySelectorAll('#tabs button')){b.hidden=!allowed(b.dataset.v);b.setAttribute('aria-current',String(b.dataset.v===v))}
   $('#tabs').hidden=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden).length<2;
-  for(const s of ['login','att','pt','dash'])$('#v-'+s).hidden=s!==v;
-  if(v==='dash'){loadDash();loadSummary()}if(v==='pt')refreshPt();
+  for(const s of ['login','att','pt','dash',...CZV])$('#v-'+s).hidden=s!==v;
+  if(v==='dash'){loadDash();loadSummary();if(window.CZ)CZ.dash()}if(v==='pt')refreshPt();
+  if(CZV.includes(v))CZ.show(v);
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.hidden)show(b.dataset.v)});
 
 /* ---------- login ---------- */
-function showLogin(msg){PIN=null;ST=null;$('#tabs').hidden=true;$('#bLogout').hidden=true;$('#who').textContent='';for(const s of ['att','pt','dash'])$('#v-'+s).hidden=true;$('#v-login').hidden=false;$('#lmsg').textContent=msg||'';$('#pin').value='';$('#clinicNote').hidden=!isClinicHere();if(isClinicHere())$('#remember').checked=false;setTimeout(()=>ML.say(greet()+'! Enter your PIN.',3000),400)}
+function showLogin(msg){PIN=null;ST=null;$('#tabs').hidden=true;$('#bLogout').hidden=true;$('#who').textContent='';for(const s of ['att','pt','dash',...CZV])$('#v-'+s).hidden=true;$('#v-login').hidden=false;if(window.CZ)CZ.reset();$('#lmsg').textContent=msg||'';$('#pin').value='';$('#clinicNote').hidden=!isClinicHere();if(isClinicHere())$('#remember').checked=false;setTimeout(()=>ML.say(greet()+'! Enter your PIN.',3000),400)}
 async function login(pin,quiet){
   $('#bLogin').disabled=true;$('#lmsg').textContent=quiet?'':'Checking…';
   try{const S=await run('getState',pin,true,DEV);PIN=pin;if(S.device)setClinicHere(S.device.clinic);if($('#remember').checked&&!(S.device&&S.device.clinic&&S.user.role!=='admin'))store.set(pin);
@@ -322,10 +336,11 @@ $('#bOut').onclick=()=>{if(!outArm){outArm=true;$('#bOut').textContent='Tap agai
 let pending=0,busy=false,undoArm=false;
 function renderPt(){
   const p=ST&&ST.pt;if(!p)return;const fin=p.final!==null&&p.final!==undefined;
-  const day=(fin?p.final:p.tapped+pending);
+  const ent=p.entries||0,auto=p.tapped+pending+ent;
+  const day=(fin?p.final:auto);
   $('#ptTotal').textContent=Math.max(0,day);
-  $('#ptSub').textContent=fin?`patients today · final count by ${p.finalBy||'staff'} (tapped: ${p.tapped+pending})`:'patients today';
-  $('#fin').placeholder=String(p.tapped+pending);$('#finClear').hidden=!fin;
+  $('#ptSub').textContent=fin?`patients today · final count by ${p.finalBy||'staff'} (automatic: ${auto})`:`patients today · ${ent} from entries + ${p.tapped+pending} walk-in tap${p.tapped+pending===1?'':'s'}`;
+  $('#fin').placeholder=String(auto);$('#finClear').hidden=!fin;
   const extra=fin?0:pending;$('#tDay').textContent=Math.max(0,day);$('#tWeek').textContent=p.week+extra;$('#tMonth').textContent=p.month+extra;
 }
 async function flush(){
