@@ -138,13 +138,14 @@
     var m = (o[0] - b[0]) * 12 + (o[1] - b[1]) - (o[2] < b[2] ? 1 : 0);
     return m < 0 ? '' : m < 12 ? m + ' mos' : String(Math.floor(m / 12));
   }
-  /* Patient numbers: H = lab, P = procedure, C = consult only. Shown automatically; Edit lets staff type one. */
-  var NOS = [['labNo', 'Patient No.', 'H'], ['procNo', 'Patient No. (procedure / histopath)', 'P'], ['consultNo', 'Patient No. (consult)', 'C']];
+  /* Numbers: H = PATIENT No. (one per person, from the Patient Registry once it is on), P = procedure / histopath visit no., C = consult visit no.
+     Shown automatically; Edit lets staff type one. Picking a patient from the suggestions brings their Patient No. */
+  var NOS = [['labNo', 'Patient No.', 'H'], ['procNo', 'Procedure No.', 'P'], ['consultNo', 'Consult No.', 'C']];
   function blankNos() { return { labNo: { v: '', auto: true }, procNo: { v: '', auto: true }, consultNo: { v: '', auto: true } }; }
   function needed(lines) {
     var t = lines.map(function (l) { return l.type; });
     var lab = t.some(function (x) { return x === 'Lab' || x === 'Other'; }), proc = t.some(function (x) { return x === 'Procedure' || x === 'Histopath'; });
-    return { labNo: lab, procNo: proc, consultNo: t.length > 0 && !lab && !proc };
+    return { labNo: lab || !!B.registry, procNo: proc, consultNo: t.length > 0 && !lab && !proc };
   }
   function renderNums() {
     var e = E, el = $('#eNums'); if (!el) return;
@@ -153,7 +154,8 @@
     var show = NOS.filter(function (n) { return nd[n[0]]; });
     el.innerHTML = show.length ? '<div class="grid2">' + show.map(function (n) {
       var o = e.nos[n[0]], val = o.auto ? (o.v || (e.peek && e.peek.date === e.date ? e.peek[n[0]] : '…')) : o.v;
-      return '<div><label>' + n[1] + (o.auto ? ' <span style="font-weight:400">(auto)</span>' : '') + '</label><div class="labno"><input data-no="' + n[0] + '" value="' + esc(val) + '"' + (o.auto ? ' readonly' : '') + '>' +
+      var reg = n[0] === 'labNo' && B.registry, note = !reg ? (o.auto ? '(auto)' : '') : o.fixed ? '(this patient’s number)' : o.auto ? '(new patient; a returning patient keeps their own)' : '';
+      return '<div><label>' + n[1] + (note ? ' <span style="font-weight:400">' + note + '</span>' : '') + '</label><div class="labno"><input data-no="' + n[0] + '" value="' + esc(val) + '"' + (o.auto || o.fixed ? ' readonly' : '') + '>' +
         (o.auto ? '<button type="button" class="btn ghost" data-noedit="' + n[0] + '">Edit</button>' : '') + '</div></div>';
     }).join('') + '</div>' : '<p class="hint" style="margin:10px 0 0">The patient number appears when you add a test or service (H = lab / other, P = procedure / histopath, C = consult only).</p>';
     $$('[data-noedit]', el).forEach(function (b) { b.onclick = function () {
@@ -205,6 +207,8 @@
       call('peekNos', { date: d }).then(function (p) { if (E === e && e.date === d) { p.date = d; e.peek = p; renderNums(); } }).catch(function () {});
     }
     $('#ePat').addEventListener('input', suggest);
+    /* typing a different name after picking a patient: their number no longer applies */
+    $('#ePat').addEventListener('input', function () { if (e.nos.labNo.fixed) { e.nos.labNo = { v: '', auto: true }; renderNums(); } });
     $('#ePat').addEventListener('blur', function () { setTimeout(function () { var s = $('#eSug'); if (s) s.innerHTML = ''; }, 200); });
     $$('#eDisc .chip').forEach(function (b) { b.onclick = function () {
       e.discountType = b.getAttribute('data-d'); $$('#eDisc .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
@@ -234,9 +238,11 @@
       call('searchPatients', { q: q }).then(function (list) {
         var s = $('#eSug'); if (!s) return;
         s.innerHTML = list.length ? '<div class="res">' + list.map(function (p, i) {
-          return '<div class="ri" data-i="' + i + '"><div>' + esc(p.name) + '<small>' + esc([p.birthday ? 'born ' + nd(p.birthday) : '', p.age, p.sex].filter(Boolean).join(' / ')) + ' · ' + p.visits + ' visit' + (p.visits > 1 ? 's' : '') + ' · last ' + esc(nd(p.last)) + '</small></div></div>'; }).join('') + '</div>' : '';
+          return '<div class="ri" data-i="' + i + '"><div>' + (p.no ? '<b>' + esc(p.no) + '</b> · ' : '') + esc(p.name) + '<small>' + esc([p.birthday ? 'born ' + nd(p.birthday) : '', p.age, p.sex].filter(Boolean).join(' / ')) +
+            (p.visits ? ' · ' + p.visits + ' visit' + (p.visits > 1 ? 's' : '') + ' · last ' + esc(nd(p.last)) : ' · no Main visit yet') + '</small></div></div>'; }).join('') + '</div>' : '';
         $$('.ri', s).forEach(function (r) { r.onmousedown = function () {
           var p = list[+r.getAttribute('data-i')]; E.patient = p.name; E.age = p.age; E.sex = p.sex; E.birthday = p.birthday || '';
+          E.nos.labNo = p.no ? { v: p.no, auto: false, fixed: true } : { v: '', auto: true };
           s.innerHTML = ''; viewEntry(); }; });
       }).catch(function () {});
     }, 250);
@@ -484,7 +490,7 @@
       $('#mX', m).onclick = function () { m.remove(); };
       if ($('#mEdit', m)) $('#mEdit', m).onclick = function () {
         m.remove(); E = blank();
-        var nos = blankNos(); NOS.forEach(function (n) { if (v[n[0]]) nos[n[0]] = { v: v[n[0]], auto: false }; });
+        var nos = blankNos(); NOS.forEach(function (n) { if (v[n[0]]) nos[n[0]] = { v: v[n[0]], auto: false, fixed: n[0] === 'labNo' && !!B.registry }; });
         Object.assign(E, { id: v.id, date: v.date, nos: nos, birthday: v.birthday || '', patient: v.patient, age: v.age, sex: v.sex, discountType: 'Other', remarks: v.remarks.replace(/\s*\[edited by[^\]]*\]/g, '') });
         E.lines = v.items.map(function (i) {
           var p = B.prices.filter(function (x) { return x.name === i.item; })[0];
