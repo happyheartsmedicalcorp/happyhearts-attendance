@@ -25,6 +25,8 @@ header{background:#fff;padding:calc(10px + env(safe-area-inset-top)) max(5vw,16p
 nav{display:flex;gap:4px;max-width:1100px;margin:8px auto 0}
 nav button{flex:none;background:transparent;color:var(--ink);border:0;padding:12px 16px;font:inherit;font-weight:700;border-radius:10px 10px 0 0;cursor:pointer;min-height:44px}
 nav button[aria-current=true]{background:var(--pri);color:#fff}
+nav button.green{background:#1f7a3f;color:#fff;margin:0 2px}nav button.green[aria-current=true]{background:#0f4f26;color:#fff;box-shadow:inset 0 -4px 0 #a7e3b9}
+nav button.redx{background:#b3261e;color:#fff;margin:0 2px}nav button.redx[aria-current=true]{background:#7a1610;color:#fff;box-shadow:inset 0 -4px 0 #ffb3ad}
 main{max-width:1100px;margin:auto;padding:22px max(5vw,16px) 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,30px);margin-bottom:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center}
@@ -104,11 +106,14 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   <div class="top"><img class="hlogo" src="logo.png" alt="HappyHearts Medical and Diagnostics Center"><div class="who"><span id="who"></span><button class="link" id="bLogout" hidden>Log out</button></div></div>
   <nav id="tabs" hidden>
     <button data-v="att" aria-current="true">Time In</button>
-    <button data-v="entry" hidden>New patient</button>
+    <button data-v="entry" class="green" hidden>New patient</button>
+    <button data-v="oth" class="green" hidden>Misc</button>
+    <button data-v="exp" class="redx" hidden>Expenses</button>
     <button data-v="rec" hidden>Records</button>
     <button data-v="cen" hidden>Census</button>
-    <button data-v="oth" hidden>Other</button>
+    <button data-v="pl" hidden>Price list</button>
     <button data-v="dash" hidden>Summary</button>
+    <button data-v="set" hidden>Settings</button>
   </nav>
 </header>
 <main>
@@ -167,17 +172,13 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   <section id="v-dash" hidden>
     <div class="card">
       <div class="row"><div><label for="sel">Date</label><input type="date" id="sel"></div><button class="btn ghost" id="bRefresh">Refresh</button></div>
-      <h2 style="margin:18px 0 4px;font-size:16px">Work hours</h2>
-      <div class="row"><div><label for="start">Medtech start</label><input type="time" id="start"></div><div><label for="end">Medtech end</label><input type="time" id="end"></div></div>
-      <div class="row" style="margin-top:8px"><div><label for="sstart">Secretary start</label><input type="time" id="sstart"></div><div><label for="send">Secretary end</label><input type="time" id="send"></div></div>
-      <p class="hint">Medtech hours also apply to anyone with the role “Employee”. Radtech is on call and has no fixed hours. To give one person different hours, type them in the Start / End columns of the Staff sheet.</p>
-    </div>
+</div>
     <div class="stats">
       <div class="stat"><b id="sPres">0</b><span id="sPresL">present</span></div>
       <div class="stat"><b id="sLate">0</b><span>late</span></div>
       <div class="stat"><b id="sPt">0</b><span>patients</span></div>
     </div>
-    <div class="card"><h2 id="dTitle">Attendance</h2>
+    <div class="card"><h2 id="dTitle">Attendance summary of staff</h2>
       <div class="row" style="margin-bottom:10px"><button class="btn ghost" id="bExcuse">Don’t count late for this day</button><span class="msg" id="exmsg"></span></div>
       <div id="dTable"></div>
       <p class="hint">Late, OT and UT use each person’s own hours (shown under their name). OT = overtime (Time Out after their end time). UT = undertime (Time Out before their end time). Times are saved the moment the button is tapped. Compare with the reception CCTV if needed. Add staff, PINs and roles in the “Staff” sheet.</p></div>
@@ -207,6 +208,18 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   <section id="v-rec" hidden></section>
   <section id="v-cen" hidden></section>
   <section id="v-oth" hidden></section>
+  <section id="v-pl" hidden></section>
+  <section id="v-exp" hidden></section>
+  <section id="v-set" hidden>
+    <div class="card">
+      <h2>Staff work hours (time in / out)</h2>
+      <div class="row"><div><label for="start">Medtech start</label><input type="time" id="start"></div><div><label for="end">Medtech end</label><input type="time" id="end"></div></div>
+      <div class="row" style="margin-top:8px"><div><label for="sstart">Secretary start</label><input type="time" id="sstart"></div><div><label for="send">Secretary end</label><input type="time" id="send"></div></div>
+      <p class="hint">Medtech hours also apply to anyone with the role “Employee” or “RMT”. Radtech, and RMT without their own Start / End, are on call (no fixed hours). To give one person different hours, type them in the Start / End columns of the Staff sheet.</p>
+      <div class="row" style="margin-top:8px"><div><label for="lstart">Lunch start</label><input type="time" id="lstart"></div><div><label for="lend">Lunch end</label><input type="time" id="lend"></div></div>
+      <p class="hint">Changes save by themselves. Lunch is not counted in rendered hours.</p>
+    </div>
+  </section>
 </main>
 <script>
 {
@@ -214,7 +227,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TZ='Asia/Manila';
 const tm=t=>t?new Date(t).toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',timeZone:TZ}):'—';
-const fdate=s=>new Date(s+'T00:00:00+08:00').toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric',timeZone:TZ});
+const fdate=s=>{const p=String(s).slice(0,10).split('-');return p.length===3?p[1]+'/'+p[2]+'/'+p[0]:s};  /* month/day/year everywhere */
 const hrs=(a,b)=>a&&b?((b-a)/36e5).toFixed(1):'—';
 const API_URL=String(window.HH_API||'').trim();
 const run=(fn,...args)=>{
@@ -276,21 +289,26 @@ document.addEventListener('pointermove',onPt,{passive:true});document.addEventLi
 const greet=()=>{const hr=Number(new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:TZ}));return hr<12?'Good morning':hr<18?'Good afternoon':'Good evening'};
 
 /* ---------- navigation ---------- */
-const CZV=['entry','rec','cen','oth'];
-const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||(v==='dash'&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(v!=='oth'||ST.user.role!=='employee')));
+const CZV=['entry','rec','cen','oth','pl','exp'];
+const TTL=()=>String(ST&&ST.user.title||'').toLowerCase();
+const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||((v==='dash'||v==='set')&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(
+  v==='entry'||v==='rec'||
+  ((v==='oth'||v==='cen'||v==='exp')&&ST.user.role!=='employee')||                     /* Misc, Expenses, Census: admin, secretary */
+  (v==='pl'&&(ST.user.role!=='employee'||TTL()==='medtech'||TTL()==='rmt')))));           /* Price list: admin, secretary, medtech, RMT */
 const homeView=()=>ST&&ST.user.role==='admin'?'dash':'att';
 function show(v){
   if(!allowed(v))v=homeView();view=v;
   for(const b of document.querySelectorAll('#tabs button')){b.hidden=!allowed(b.dataset.v);b.setAttribute('aria-current',String(b.dataset.v===v))}
   $('#tabs').hidden=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden).length<2;
-  for(const s of ['login','att','pt','dash',...CZV])$('#v-'+s).hidden=s!==v;
+  for(const s of ['login','att','pt','dash','set',...CZV])$('#v-'+s).hidden=s!==v;
+  if(v==='set')loadDash();
   if(v==='dash'){loadDash();loadSummary();if(window.CZ)CZ.dash()}if(v==='pt')refreshPt();
   if(CZV.includes(v))CZ.show(v);
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.hidden)show(b.dataset.v)});
 
 /* ---------- login ---------- */
-function showLogin(msg){PIN=null;ST=null;$('#tabs').hidden=true;$('#bLogout').hidden=true;$('#who').textContent='';for(const s of ['att','pt','dash',...CZV])$('#v-'+s).hidden=true;$('#v-login').hidden=false;if(window.CZ)CZ.reset();$('#lmsg').textContent=msg||'';$('#pin').value='';$('#clinicNote').hidden=!isClinicHere();if(isClinicHere())$('#remember').checked=false;setTimeout(()=>ML.say(greet()+'! Enter your PIN.',3000),400)}
+function showLogin(msg){PIN=null;ST=null;$('#tabs').hidden=true;$('#bLogout').hidden=true;$('#who').textContent='';for(const s of ['att','pt','dash','set',...CZV])$('#v-'+s).hidden=true;$('#v-login').hidden=false;if(window.CZ)CZ.reset();$('#lmsg').textContent=msg||'';$('#pin').value='';$('#clinicNote').hidden=!isClinicHere();if(isClinicHere())$('#remember').checked=false;setTimeout(()=>ML.say(greet()+'! Enter your PIN.',3000),400)}
 async function login(pin,quiet){
   $('#bLogin').disabled=true;$('#lmsg').textContent=quiet?'':'Checking…';
   try{const S=await run('getState',pin,true,DEV);PIN=pin;if(S.device)setClinicHere(S.device.clinic);if($('#remember').checked&&!(S.device&&S.device.clinic&&S.user.role!=='admin'))store.set(pin);
@@ -373,15 +391,15 @@ async function loadDash(){
 function renderDash(D){
   {
     $('#sel').value=D.date;const SCH=D.sched||{emp:{start:D.start,end:D.end},sec:{start:'07:00',end:'17:00'}};
-    for(const [id,v] of [['start',SCH.emp.start],['end',SCH.emp.end],['sstart',SCH.sec.start],['send',SCH.sec.end]])if(document.activeElement!==$('#'+id))$('#'+id).value=v;
+    for(const [id,v] of [['start',SCH.emp.start],['end',SCH.emp.end],['sstart',SCH.sec.start],['send',SCH.sec.end],['lstart',(SCH.lunch||{}).start||'12:00'],['lend',(SCH.lunch||{}).end||'13:00']])if(document.activeElement!==$('#'+id))$('#'+id).value=v;
     const list=D.list.slice().sort((a,b)=>(a.in||9e15)-(b.in||9e15));
     const pres=list.filter(x=>x.in).length,late=D.excused?0:list.filter(x=>!x.oncall&&lateMin(x.in,x.start||D.start)>0).length;
     $('#bExcuse').textContent=D.excused?'Count late again for this day':'Don’t count late for this day';$('#exmsg').textContent=D.excused?'Late is not counted for this day.':'';
     $('#sPres').textContent=pres;$('#sPresL').textContent='timed in';$('#sLate').textContent=late;$('#sPt').textContent=D.patients;
-    $('#dTitle').textContent='Attendance · '+fdate(D.date);
-    $('#dTable').innerHTML=list.length?`<table class="stack"><thead><tr><th>Name</th><th>Status</th><th class="n">Time in</th><th class="n">Time out</th><th class="n">Hours</th><th>OT / UT</th></tr></thead><tbody>${list.map(r=>{const lm=(D.excused||r.oncall)?0:lateMin(r.in,r.start||D.start);
+    $('#dTitle').textContent='Attendance summary of staff · '+fdate(D.date);
+    $('#dTable').innerHTML=list.length?`<table class="stack"><thead><tr><th>Name</th><th>Status</th><th class="n">Time in</th><th class="n">Time out</th><th>OT / UT</th><th class="n">Rendered hrs</th></tr></thead><tbody>${list.map(r=>{const lm=(D.excused||r.oncall)?0:lateMin(r.in,r.start||D.start);
       const st=!r.in?'<span class="hint">—</span>':r.oncall?'<span class="tag ok">On call</span>':D.excused&&lateMin(r.in,r.start||D.start)>0?'<span class="tag ok">Present (late excused)</span>':lm>0?`<span class="tag warn">Late ${lm>=60?Math.floor(lm/60)+'h '+(lm%60)+'m':lm+'m'}</span>`:'<span class="tag ok">On time</span>';
-      return `<tr><td data-l="Name"><b>${esc(r.name)}</b> <span class="hint">${esc(r.role)} · ${r.oncall?'On call':esc(tm12(r.start))+'–'+esc(tm12(r.end))}</span></td><td data-l="Status">${st}</td><td class="n" data-l="Time in">${esc(tm(r.in))}</td><td class="n" data-l="Time out">${esc(tm(r.out))}</td><td class="n" data-l="Hours">${hrs(r.in,r.out)}</td><td data-l="OT / UT">${r.oncall?'':otut(r.out,r.end||D.end)}</td></tr>`}).join('')}</tbody></table>`:'<p class="hint">No staff yet. Add them in the “Staff” sheet.</p>';
+      return `<tr><td data-l="Name"><b>${esc(r.name)}</b> <span class="hint">${esc(r.role)} · ${r.oncall?'On call':esc(tm12(r.start))+'–'+esc(tm12(r.end))}</span></td><td data-l="Status">${st}</td><td class="n" data-l="Time in">${esc(tm(r.in))}</td><td class="n" data-l="Time out">${esc(tm(r.out))}</td><td data-l="OT / UT">${r.oncall?'':otut(r.out,r.end||D.end)}</td><td class="n" data-l="Rendered hrs"><b>${r.rendered!=null?r.rendered.toFixed(1):hrs(r.in,r.out)}</b></td></tr>`}).join('')}</tbody></table>`:'<p class="hint">No staff yet. Add them in the “Staff” sheet.</p>';
     LASTD=D;renderChart();
   }
 }
@@ -397,14 +415,14 @@ function renderChart(){
   $('#yrWrap').hidden=chartMode!=='month';
   if(chartMode==='day'){
     const d=D.days||[],sum=d.reduce((a,x)=>a+x.total,0),open=d.filter(x=>x.total>0).length;
-    const lab=s=>new Date(s+'T00:00:00+08:00').toLocaleDateString('en-PH',{month:'short',day:'numeric',timeZone:TZ});
+    const lab=s=>s.slice(5,7)+'/'+s.slice(8,10);
     $('#chTitle').textContent=d.length?`Patients per day · ${lab(d[0].date)} – ${lab(d[d.length-1].date)}`:'Patients per day';
     $('#yTot').textContent=sum.toLocaleString('en-PH');
     $('#yTotL').textContent=`total patients in the last ${d.length} days · about ${Math.round(sum/(open||1))} a day on days with patients`;
     bars(d.map(x=>x.total),d.map(x=>String(Number(x.date.slice(8,10)))),d.map(()=>true));
   }else if(chartMode==='week'){
     const w=D.weeks||[],sum=w.reduce((a,x)=>a+x.total,0),cur=w.length?w[w.length-1].total:0;
-    const lab=s=>new Date(s+'T00:00:00+08:00').toLocaleDateString('en-PH',{month:'short',day:'numeric',timeZone:TZ});
+    const lab=s=>s.slice(5,7)+'/'+s.slice(8,10);
     $('#chTitle').textContent='Patients per week';
     $('#yTot').textContent=sum.toLocaleString('en-PH');
     $('#yTotL').textContent=`total patients in the last ${w.length} weeks · week of ${w.length?lab(w[w.length-1].start):''}: ${cur} · about ${Math.round(sum/(w.length||1))} a week`;
@@ -425,7 +443,7 @@ async function loadSummary(){
 }
 function renderSummary(R){
   const rows=R.rows.slice().sort((a,b)=>b.days-a.days||a.name.localeCompare(b.name));
-  $('#msTable').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Name</th><th class="n">Days</th><th class="n">Hours</th><th class="n">Late</th><th class="n">OT</th><th class="n">UT</th></tr></thead><tbody>${rows.map(r=>`<tr><td data-l="Name"><b>${esc(r.name)}</b> <span class="hint">${esc(r.role)}</span></td><td class="n" data-l="Days"><b>${r.days}</b></td><td class="n" data-l="Hours">${r.hours.toFixed(1)}</td><td class="n" data-l="Late">${r.oncall?'—':r.late?r.late+'×':'0'}</td><td class="n" data-l="OT">${r.oncall?'—':r.ot?dur(r.ot):'—'}</td><td class="n" data-l="UT">${r.oncall?'—':r.ut?dur(r.ut):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">No staff yet.</p>';
+  $('#msTable').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Name</th><th class="n">Days</th><th class="n">Late</th><th class="n">OT</th><th class="n">UT</th><th class="n">Total rendered hrs</th></tr></thead><tbody>${rows.map(r=>`<tr><td data-l="Name"><b>${esc(r.name)}</b> <span class="hint">${esc(r.role)}</span></td><td class="n" data-l="Days"><b>${r.days}</b></td><td class="n" data-l="Late">${r.oncall?'—':r.late?r.late+'×':'0'}</td><td class="n" data-l="OT">${r.oncall?'—':r.ot?dur(r.ot):'—'}</td><td class="n" data-l="UT">${r.oncall?'—':r.ut?dur(r.ut):'—'}</td><td class="n" data-l="Total rendered hrs"><b>${r.hours.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>`:'<p class="hint">No staff yet.</p>';
 }
 $('#msum').addEventListener('change',loadSummary);
 $('#bWeek').onclick=()=>{chartMode='week';renderChart()};$('#bMon').onclick=()=>{chartMode='month';renderChart()};
@@ -433,6 +451,8 @@ $('#sel').addEventListener('change',loadDash);$('#yr').addEventListener('change'
 const fresh=()=>{for(const k in DASH)DASH[k]._t=0};
 $('#start').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveStart',PIN,e.target.value);fresh();loadDash()}catch(err){}});
 $('#end').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveEnd',PIN,e.target.value);fresh();loadDash()}catch(err){}});
+$('#lstart').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveLunchStart',PIN,e.target.value);fresh();loadDash()}catch(err){}});
+$('#lend').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveLunchEnd',PIN,e.target.value);fresh();loadDash()}catch(err){}});
 $('#sstart').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveSecStart',PIN,e.target.value);fresh();loadDash()}catch(err){}});
 $('#send').addEventListener('change',async e=>{if(!/^\d{2}:\d{2}$/.test(e.target.value))return;try{await run('saveSecEnd',PIN,e.target.value);fresh();loadDash()}catch(err){}});
 $('#bExcuse').onclick=async()=>{const D=LASTD;if(!D)return;const b=$('#bExcuse');b.disabled=true;try{await run('excuseLate',PIN,D.date,!D.excused);fresh();await loadDash()}catch(e){$('#exmsg').textContent=errMsg(e)}b.disabled=false};
@@ -454,7 +474,7 @@ function armIdle(){clearTimeout(idleOut);if(onClinicPC()&&ST&&ST.user.role!=='ad
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{if(ST&&$('#v-login').hidden)armIdle()},{passive:true}));
 
 /* ---------- clock + refresh ---------- */
-function tick(){const now=new Date();$('#clock').textContent=now.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',timeZone:TZ});$('#date').textContent=now.toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:TZ})}
+function tick(){const now=new Date();$('#clock').textContent=now.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',timeZone:TZ});$('#date').textContent=now.toLocaleDateString('en-PH',{weekday:'long',timeZone:TZ})+', '+fdate(now.toLocaleDateString('en-CA',{timeZone:TZ}))}
 tick();setInterval(tick,1000);
 setInterval(()=>{if(view==='pt')refreshPt();if(view==='dash'&&document.activeElement?.tagName!=='INPUT')loadDash()},45000);
 setInterval(async()=>{if(PIN&&ST&&new Date().toLocaleDateString('en-CA',{timeZone:TZ})!==ST.today){try{const S=await run('getState',PIN,false,DEV);ST=Object.assign(S,{dash:ST.dash});renderAtt();renderPt()}catch(e){}}},60000);
