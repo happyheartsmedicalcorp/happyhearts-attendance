@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HappyHearts">
 <script src="config.js"></script>
-<script src="census.js"></script>
+<script src="census.js?v=20261202-3"></script><!-- change the v= number after each update so browsers load the new file -->
 <meta name="theme-color" content="#0b57c2">
 <style>
 :root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--ink:#0d1626;--mute:#556075;--line:#dbe4f1;--pri:#0b57c2;--pri-ink:#fff;--acc:#0d1626;--ok:#17784e;--warn:#a35a00;--bad:#c8102e;--soft:#e5eefb}
@@ -205,7 +205,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
   <section id="v-pl" hidden></section>
   <section id="v-exp" hidden></section>
   <section id="v-set" hidden>
-    <div class="card">
+    <div class="card" id="setHours">
       <h2>Staff work hours (time in / out)</h2>
       <div class="row"><div><label for="start">Medtech start</label><input type="time" id="start"></div><div><label for="end">Medtech end</label><input type="time" id="end"></div></div>
       <div class="row" style="margin-top:8px"><div><label for="sstart">Secretary start</label><input type="time" id="sstart"></div><div><label for="send">Secretary end</label><input type="time" id="send"></div></div>
@@ -213,7 +213,7 @@ th{color:var(--mute);font-size:13px}td.n,th.n{text-align:right;font-variant-nume
       <div class="row" style="margin-top:8px"><div><label for="lstart">Lunch start</label><input type="time" id="lstart"></div><div><label for="lend">Lunch end</label><input type="time" id="lend"></div></div>
       <p class="hint">Changes save by themselves. Lunch is not counted in rendered hours.</p>
     </div>
-    <div class="card">
+    <div class="card" id="setClinic">
       <h2>Clinic computer</h2>
       <p class="hint" id="devStatus" style="margin:0 0 12px"></p>
       <div class="row"><button class="btn" id="bReg">Register this computer</button><button class="btn ghost" id="bUnreg">Remove all clinic computers</button></div>
@@ -292,7 +292,7 @@ const greet=()=>{const hr=Number(new Date().toLocaleString('en-GB',{hour:'2-digi
 /* ---------- navigation ---------- */
 const CZV=['entry','rec','cen','oth','pl','exp'];
 const TTL=()=>String(ST&&ST.user.title||'').toLowerCase();
-const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||((v==='dash'||v==='set')&&ST.user.role==='admin')||(CZV.includes(v)&&!!window.CZ&&(
+const allowed=v=>ST&&((v==='att'&&ST.user.role!=='admin')||false/* +1 counter removed: patients are counted from New patient entries */||(v==='dash'&&ST.user.role==='admin')||(v==='set'&&ST.user.role!=='employee')||(CZV.includes(v)&&!!window.CZ&&(
   /* Admin: all. Secretary: all except Summary and Settings. Radtech: New patient (procedures) + Patient list.
      Medtech: Time In + Lab prices. RMT / Employee: Time In only. */
   ((v==='entry'||v==='rec')&&(ST.user.role!=='employee'||TTL()==='radtech'))||
@@ -304,7 +304,7 @@ function show(v){
   for(const b of document.querySelectorAll('#tabs button')){b.hidden=!allowed(b.dataset.v);b.setAttribute('aria-current',String(b.dataset.v===v))}
   $('#tabs').hidden=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden).length<2;
   for(const s of ['login','att','pt','dash','set',...CZV])$('#v-'+s).hidden=s!==v;
-  if(v==='set'){loadDash();if(window.CZ)CZ.show('setpl')}
+  if(v==='set'){const adm=ST.user.role==='admin';$('#setHours').hidden=!adm;$('#setClinic').hidden=!adm;if(adm)loadDash();if(window.CZ)CZ.show('setpl')}  /* secretary: price list only */
   if(v==='dash'){loadDash();loadSummary();if(window.CZ)CZ.dash()}if(v==='pt')refreshPt();
   if(CZV.includes(v))CZ.show(v);
 }
