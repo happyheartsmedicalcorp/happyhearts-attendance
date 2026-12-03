@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HappyHearts">
 <script src="config.js"></script>
-<script src="census.js?v=20261203-1"></script><!-- change the v= number after each update so browsers load the new file -->
+<script src="census.js?v=20261203-6"></script><!-- change the v= number after each update so browsers load the new file -->
 <meta name="theme-color" content="#0b57c2">
 <style>
 :root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--ink:#0d1626;--mute:#556075;--line:#dbe4f1;--pri:#0b57c2;--pri-ink:#fff;--acc:#0d1626;--ok:#17784e;--warn:#a35a00;--bad:#c8102e;--soft:#e5eefb}
@@ -29,6 +29,8 @@ nav button .ni,nav button .ls{display:none}
 /* tabs look the same until clicked: New patient + Misc turn green, Expenses red, the rest blue */
 nav button.green[aria-current=true]{background:#1f7a3f;color:#fff}
 nav button.redx[aria-current=true]{background:#b3261e;color:#fff}
+/* the long line under the tabs takes the colour of the open tab */
+header{transition:border-color .15s}header:has(nav button.green[aria-current=true]){border-bottom-color:#1f7a3f}header:has(nav button.redx[aria-current=true]){border-bottom-color:#b3261e}
 main{max-width:1100px;margin:auto;padding:22px max(5vw,16px) 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,30px);margin-bottom:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center}
