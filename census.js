@@ -316,7 +316,7 @@
   function add(id) {
     var p = B.prices.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var l = { type: p.type, group: p.group, item: p.name, price: p.regular, solo: p.regular, groupPrice: p.groupPrice, isPackage: p.group === 'Packages',
-      noSenior: p.noSenior || p.group === 'Packages', hhPct: p.hhPct, senior: p.senior, inHH: p.inHH, showRmt: p.rmtFee > 0,
+      noSenior: p.noSenior, hhPct: p.hhPct, senior: p.senior, inHH: p.inHH, showRmt: p.rmtFee > 0,
       sendOut: 0, readersFee: p.readersFee, rmtFee: p.rmtFee, doctorPF: p.doctorPF, pathoFee: p.pathoFee, referralFee: 0,
       reader: '', rmt: '', doctor: '', pathologist: '', referredBy: '',
       fees: { readersFee: p.readersFee, rmtFee: p.rmtFee, doctorPF: p.doctorPF, srReadersFee: p.srReadersFee, srRmtFee: p.srRmtFee, srDoctorPF: p.srDoctorPF } };
