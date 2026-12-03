@@ -187,8 +187,8 @@
           '<div><label>Age' + (e.birthday ? ' <span style="font-weight:400">(from birthday)</span>' : '') + '</label><input id="eAge" inputmode="numeric" value="' + esc(e.birthday ? ageAt(e.birthday, e.date) : e.age) + '"' +
           (e.birthday ? ' readonly style="background:#f6f8fb"' : ' placeholder="type age"') + '></div>' +
           '<div><label>Sex</label><select id="eSex"><option value=""></option><option' + (e.sex === 'F' ? ' selected' : '') + '>F</option><option' + (e.sex === 'M' ? ' selected' : '') + '>M</option></select></div></div>' +
-          '<label>Discount</label><div class="seg2" id="eDisc">' + B.discounts.map(function (d) {
-            return '<button type="button" class="chip' + (d === 'Markup' ? ' mk' : d === 'PctOff' ? ' dc' : '') + (e.discountType === d ? ' on' : '') + '" data-d="' + d + '">' + DL[d] + '</button>'; }).join('') + '</div><div id="ePct"></div>' +
+          '<label>Discount</label><div class="seg2" id="eDisc">' + B.discounts.filter(function (d) { return d !== 'Other' || e.discountType === 'Other'; }).map(function (d) {
+            return '<button type="button" class="chip' + (d === 'Markup' ? ' mk' : d === 'PctOff' ? ' dc' : '') + (e.discountType === d ? ' on' : '') + '" data-d="' + d + '">' + (d === 'Other' ? 'Saved prices' : DL[d]) + '</button>'; }).join('') + '</div><div id="ePct"></div>' +
         '</div>' +
         '<div class="card"><h2>Add tests / services</h2>' +
           '<div class="seg2" id="eTabs">' + P.types.map(function (t) { return '<button type="button" class="chip' + (e.tab === t ? ' on' : '') + '" data-t="' + t + '">' + TL[t] + '</button>'; }).join('') + '</div>' +
