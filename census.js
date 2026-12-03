@@ -520,7 +520,7 @@
           (v.NotInHH ? row('Not in HH income (US / X-ray / home service)', peso(-v.NotInHH)) : '') + row('HappyHearts income', peso(v.HHIncome), 'tot') + '</div>' : '') + '</div>' +
         (v.remarks ? '<p><b>Remarks:</b> ' + esc(v.remarks) + '</p>' : '') +
         '<p class="hint">Encoded by ' + esc(v.encodedBy || '—') + (v.source === 'Imported' ? ' · from the old Excel list' : '') + (v.old ? ' · old record: kept as a patient record only, not in the census or income' : '') + '</p>' +
-        (B.perms.money && v.status !== 'Void' && !v.old ? '<div style="display:grid;grid-template-columns:' + (B.perms.edit ? '1fr 1fr' : '1fr') + ';gap:10px;margin-top:12px"><button class="btn ghost" id="mDel" style="color:#b3261e;border-color:#f3c7cc">Delete patient</button>' +
+        (v.closed ? '<p class="warn">Closed year (archived): view only.</p>' : '') + (B.perms.money && v.status !== 'Void' && !v.old && !v.closed ? '<div style="display:grid;grid-template-columns:' + (B.perms.edit ? '1fr 1fr' : '1fr') + ';gap:10px;margin-top:12px"><button class="btn ghost" id="mDel" style="color:#b3261e;border-color:#f3c7cc">Delete patient</button>' +
           (B.perms.edit ? '<button class="btn" id="mEdit">Edit</button>' : '') + '</div>' : ''));
       $('#mX', m).onclick = function () { m.remove(); };
       if ($('#mEdit', m)) $('#mEdit', m).onclick = function () {
@@ -665,12 +665,62 @@
     var sen = p.senior - p.sendOut - sv('readersFee') - sv('rmtFee') - sv('doctorPF') - p.pathoFee;
     return [peso(reg), peso(sen)];
   }
+  /* Settings (admin only): weekly backup and "Close the year" (two confirmations + PIN). */
+  function viewArchive(box) {
+    spin(box);
+    call('archiveInfo').then(function (a) {
+      var nextYear = String(+a.thisYear + 1);
+      box.innerHTML = '<div class="card"><h2>Backups &amp; closing the year</h2>' +
+        row('Weekly backup (Sunday night)', a.autoBackup ? 'On' : '<span style="color:#b3261e">Off — run censusSetup in Apps Script</span>') +
+        row('Last backup', esc(a.lastBackup || 'none yet')) +
+        '<button class="btn ghost" id="bkNow" style="margin-top:10px">Back up now</button>' +
+        '<hr style="border:0;border-top:1px solid var(--line);margin:18px 0 12px">' +
+        '<p class="hint" style="margin:0 0 8px">Closing a finished year moves its patient entries, misc income and expenses into a separate archive sheet, so the app stays fast. ' +
+        'They still show in the Census, Patient list and patient search, but can no longer be edited. A backup is made first.</p>' +
+        (a.archived.length ? row('Closed years', esc(a.archived.join(', '))) : '') +
+        (a.canClose.length ? '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:1 1 200px"><label>Year to close</label><select id="cyY">' +
+          a.canClose.map(function (y) { return '<option value="' + y.year + '">' + y.year + ' (' + y.visits + ' entries)</option>'; }).join('') + '</select></div>' +
+          '<button class="btn" id="cyGo" style="background:#b3261e;flex:0 0 auto">Close this year…</button></div>'
+          : '<p class="hint">Nothing to close yet. ' + esc(a.thisYear) + ' can be closed starting January 1, ' + nextYear + '.</p>') + '</div>';
+      $('#bkNow', box).onclick = function () {
+        askPin('Back up now', 'Makes a full copy of the spreadsheet in the “HappyHearts Main Backups” folder.').then(function (ap) {
+          if (!ap) return; toast('Backing up…');
+          call('backupNow', { pin: ap.pin }).then(function (r) { toast('Backup saved: ' + r.name); viewArchive(box); }).catch(fail);
+        });
+      };
+      if ($('#cyGo', box)) $('#cyGo', box).onclick = function () {
+        var y = $('#cyY', box).value, info = a.canClose.filter(function (x) { return x.year === y; })[0];
+        var d1 = modal('<h2>Close ' + esc(y) + '?</h2><p>' + info.visits + ' patient entries from ' + esc(y) + ', with their misc income and expenses, will move to the archive sheet “HappyHearts Main Archive ' + esc(y) + '”.</p>' +
+          '<p class="hint">You can still view them in the Census and Patient list, but you can no longer edit or delete them.</p>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn ghost" id="c1X">Cancel</button><button class="btn" id="c1Ok" style="background:#b3261e">Yes, continue</button></div>');
+        $('#c1X', d1).onclick = function () { d1.remove(); };
+        $('#c1Ok', d1).onclick = function () {
+          d1.remove();
+          var d2 = modal('<h2 style="color:#b3261e">Are you really sure?</h2><p>This is the last check. After this, ' + esc(y) + ' is closed and the app cannot reopen it (the records stay safe in the archive sheet and the backup).</p>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn ghost" id="c2X">No, go back</button><button class="btn" id="c2Ok" style="background:#b3261e">Yes, close ' + esc(y) + '</button></div>');
+          $('#c2X', d2).onclick = function () { d2.remove(); };
+          $('#c2Ok', d2).onclick = function () {
+            d2.remove();
+            askPin('Close ' + y, 'Type your login PIN to close the year.').then(function (ap) {
+              if (!ap) return; toast('Closing ' + y + '… this can take a minute');
+              call('closeYear', { year: y, confirm: 'CLOSE ' + y, pin: ap.pin }).then(function (r) {
+                toast('Closed ' + r.year + ': ' + r.visits + ' entries, ' + r.other + ' misc income, ' + r.expenses + ' expenses moved to the archive.');
+                viewArchive(box);
+              }).catch(fail);
+            });
+          };
+        };
+      };
+    }).catch(function (e) { box.innerHTML = ''; });
+  }
   function viewPl(target) {
     var el = $(target || '#v-pl'); if (!el) return;
     PL.pin = '';   /* locked again every time the price list is opened */
     PL.labOnly = !B.perms.prices;   /* medtech: laboratory prices, view only */
-    el.innerHTML = '<div class="cz"><div class="card"><h2>' + (PL.labOnly ? 'Laboratory prices' : 'Price list') + '</h2><div id="plTop"></div></div><div id="plBody"></div></div>';
+    el.innerHTML = '<div class="cz"><div class="card"><h2>' + (PL.labOnly ? 'Laboratory prices' : 'Price list') + '</h2><div id="plTop"></div></div><div id="plBody"></div><div id="plArch"></div></div>';
     priceList();
+    var me = window.HHC.user && window.HHC.user();
+    if (target === '#setPl' && me && me.role === 'admin') viewArchive($('#plArch'));
   }
   function priceList() {
     var allowed = !!B.perms.prices, can = allowed && !!PL.pin;   /* editing needs the PIN once (Unlock) */
@@ -805,7 +855,7 @@
           (r.list.length ? '<div class="scroll" style="margin-top:12px"><table class="t"><thead><tr><th>Date</th><th>Details</th><th class="n">Amount</th>' + (B.perms.money ? '<th></th>' : '') + '</tr></thead><tbody>' +
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(sd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' +
               (o.description ? ' · ' + esc(o.description) : '') + '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.receivedFrom, o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td>' +
-              '<td class="n">' + peso(o.amount) + '</td>' + (B.perms.money ? '<td class="n">' + (o.status === 'Void' ? '' : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
+              '<td class="n">' + peso(o.amount) + '</td>' + (B.perms.money ? '<td class="n">' + (o.status === 'Void' || o.closed ? (o.closed ? '<span class="hint">closed year</span>' : '') : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
             '</tbody></table></div>' : '<p class="hint">No misc income in this period.</p>');
         $$('#oList [data-e]').forEach(function (b) { b.onclick = function () { var o = r.list[+b.getAttribute('data-e')]; OI.f = Object.assign({}, o); viewOth(); window.scrollTo(0, 0); }; });
         $$('#oList [data-v]').forEach(function (b) { b.onclick = function () {
@@ -875,7 +925,7 @@
             r.list.map(function (o, i) { return '<tr class="' + (o.status === 'Void' ? 'void' : '') + '"><td style="white-space:nowrap">' + esc(nd(o.date)) + '</td><td><b>' + esc(o.category) + '</b>' + (o.description ? ' · ' + esc(o.description) : '') +
               ' ' + (o.from === 'HH' ? '<span class="tg t-no">from HH</span>' : o.from === 'USXR' ? '<span class="tg t-Procedure">from US / X-ray</span>' : '<span class="tg t-Other">out of pocket' + (o.paidBy ? ': ' + esc(o.paidBy) : '') + '</span>') +
               '<div class="hint" style="margin:2px 0 0;font-size:12px">' + esc([o.remarks, 'by ' + o.encodedBy].filter(Boolean).join(' · ')) + '</div></td><td class="n">' + peso(o.amount) + '</td>' +
-              (B.perms.money ? '<td class="n">' + (o.status === 'Void' ? '' : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
+              (B.perms.money ? '<td class="n">' + (o.status === 'Void' || o.closed ? (o.closed ? '<span class="hint">closed year</span>' : '') : (B.perms.edit ? '<button class="chip" data-e="' + i + '">Edit</button> ' : '') + '<button class="chip" data-v="' + i + '">Void</button>') + '</td>' : '') + '</tr>'; }).join('') +
             '</tbody></table></div>' : '<p class="hint">No expenses in this period.</p>') +
           '<div style="margin-top:10px">' + row('Deducted from HH', peso(ded)) + row('Deducted from ultrasound / X-ray', peso(usx)) + row('Out of pocket / c/o', peso(tot - ded - usx)) + row('Total expenses', peso(tot), 'tot') + '</div>';
         $$('#xList [data-e]').forEach(function (b) { b.onclick = function () { EX.f = Object.assign({}, r.list[+b.getAttribute('data-e')]); viewExp(); window.scrollTo(0, 0); }; });
