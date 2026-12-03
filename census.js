@@ -4,7 +4,8 @@
   'use strict';
   var B = null, E = null, REC = null, REP = null, PL = { q: '' };
   var TL = { Lab: 'Laboratory', Procedure: 'Procedure', Histopath: 'Histopath', Consult: 'Consultation', Other: 'Other' };
-  var DL = { Regular: 'Regular', Senior: 'Senior', PWD: 'PWD', Complimentary: 'Free / c/o', Other: 'Custom' };
+  var DL = { Regular: 'Regular', Senior: 'Senior', PWD: 'PWD', Complimentary: 'Free / c/o', Other: 'Custom', Markup: '▲ Inpatient (+%)', PctOff: '▼ Discount (−%)' };
+  var MARKUPS = [5, 10, 15, 20, 25];
 
   /* ---------- small helpers ---------- */
   function $(s, el) { return (el || document).querySelector(s); }
@@ -79,6 +80,12 @@
     '.cz .pl th{font-size:12px;white-space:normal;vertical-align:bottom}',
     '.cz .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 13px;font:inherit;font-size:14px;cursor:pointer;min-height:38px}',
     '.cz .chip:hover{border-color:var(--pri);color:var(--pri)}.cz .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}',
+    '.cz .chip.mk{border-color:#f4b183;color:#b4530b;background:#fff7ef}.cz .chip.mk.on{background:#c2410c;border-color:#c2410c;color:#fff}',
+    '.cz .chip.dc{border-color:#9bd3b4;color:#047857;background:#f0fbf5}.cz .chip.dc.on{background:#047857;border-color:#047857;color:#fff}',
+    '.cz .pctbox{margin-top:10px;padding:10px 12px;border-radius:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}',
+    '.cz .pctbox.mk{background:#fff4e8;border:1.5px solid #f4b183;color:#9a3412}.cz .pctbox.dc{background:#ecfdf3;border:1.5px solid #9bd3b4;color:#065f46}',
+    '.cz .pctbox input{width:80px;min-height:38px;text-align:right;font-weight:700}',
+    '.cz .tg.t-mk{background:#c2410c;color:#fff}.cz .tg.t-dc{background:#047857;color:#fff}',
     '.cz .res{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:10px}',
     '.cz .ri{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}',
     '.cz .ri:first-child{border-top:0}.cz .ri:hover,.cz .ri.hi{background:var(--soft)}.cz .ri small{display:block;color:var(--mute);font-size:12px}',
@@ -163,7 +170,7 @@
       var i = $('input[data-no="' + k + '"]', el); i.focus(); i.select(); }; });
     $$('input[data-no]', el).forEach(function (i) { i.addEventListener('input', function () { e.nos[i.getAttribute('data-no')].v = i.value; }); });
   }
-  function blank() { return { id: null, date: B.today, nos: blankNos(), peek: null, birthday: '', patient: '', age: '', sex: '', discountType: 'Regular', remarks: '', lines: [], tab: B.perms.types[0], q: '', group: '', hi: 0 }; }
+  function blank() { return { id: null, date: B.today, nos: blankNos(), peek: null, birthday: '', patient: '', age: '', sex: '', discountType: 'Regular', pct: 0, remarks: '', lines: [], tab: B.perms.types[0], q: '', group: '', hi: 0 }; }
 
   function viewEntry() {
     var el = $('#v-entry');
@@ -181,7 +188,7 @@
           (e.birthday ? ' readonly style="background:#f6f8fb"' : ' placeholder="type age"') + '></div>' +
           '<div><label>Sex</label><select id="eSex"><option value=""></option><option' + (e.sex === 'F' ? ' selected' : '') + '>F</option><option' + (e.sex === 'M' ? ' selected' : '') + '>M</option></select></div></div>' +
           '<label>Discount</label><div class="seg2" id="eDisc">' + B.discounts.map(function (d) {
-            return '<button type="button" class="chip' + (e.discountType === d ? ' on' : '') + '" data-d="' + d + '">' + DL[d] + '</button>'; }).join('') + '</div>' +
+            return '<button type="button" class="chip' + (d === 'Markup' ? ' mk' : d === 'PctOff' ? ' dc' : '') + (e.discountType === d ? ' on' : '') + '" data-d="' + d + '">' + DL[d] + '</button>'; }).join('') + '</div><div id="ePct"></div>' +
         '</div>' +
         '<div class="card"><h2>Add tests / services</h2>' +
           '<div class="seg2" id="eTabs">' + P.types.map(function (t) { return '<button type="button" class="chip' + (e.tab === t ? ' on' : '') + '" data-t="' + t + '">' + TL[t] + '</button>'; }).join('') + '</div>' +
@@ -217,11 +224,27 @@
     /* typing a different name after picking a patient: their number no longer applies */
     $('#ePat').addEventListener('input', function () { if (e.nos.labNo.fixed) { e.nos.labNo = { v: '', auto: true }; renderNums(); } });
     $('#ePat').addEventListener('blur', function () { setTimeout(function () { var s = $('#eSug'); if (s) s.innerHTML = ''; }, 200); });
-    $$('#eDisc .chip').forEach(function (b) { b.onclick = function () {
-      e.discountType = b.getAttribute('data-d'); $$('#eDisc .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+    var applyAll = function () {
       if (e.discountType !== 'Other') e.lines.forEach(function (l) { l.manual = false; l.charged = defCharged(l); applyFees(l); pctPF(l); });
-      reprice();
-      lines(); }; });
+      reprice(); lines();
+    };
+    /* Inpatient markup (+5 to +25%, orange) or a custom % discount (green) */
+    var pctBox = function () {
+      var el = $('#ePct'); if (!el) return;
+      if (e.discountType === 'Markup') {
+        el.innerHTML = '<div class="pctbox mk"><b>Inpatient price — add:</b>' + MARKUPS.map(function (m) { return '<button type="button" class="chip mk' + (e.pct === m ? ' on' : '') + '" data-mk="' + m + '">+' + m + '%</button>'; }).join('') + '<span style="flex-basis:100%;font-size:13px">Prices go UP by this %.</span></div>';
+        $$('#ePct [data-mk]').forEach(function (b) { b.onclick = function () { e.pct = +b.getAttribute('data-mk'); pctBox(); applyAll(); }; });
+      } else if (e.discountType === 'PctOff') {
+        el.innerHTML = '<div class="pctbox dc"><b>Discount:</b><input id="ePctIn" inputmode="decimal" value="' + (e.pct || '') + '" placeholder="e.g. 10"><b>% off</b><span style="flex-basis:100%;font-size:13px">Prices go DOWN by this %.</span></div>';
+        $('#ePctIn').addEventListener('input', function () { var x = parseFloat(this.value); e.pct = x > 0 && x < 100 ? x : 0; applyAll(); });
+      } else el.innerHTML = '';
+    };
+    pctBox();
+    $$('#eDisc .chip').forEach(function (b) { b.onclick = function () {
+      var d = b.getAttribute('data-d');
+      if (d !== e.discountType) e.pct = d === 'Markup' ? 5 : 0;
+      e.discountType = d; $$('#eDisc .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+      pctBox(); applyAll(); if (d === 'PctOff') $('#ePctIn').focus(); }; });
     $$('#eTabs .chip').forEach(function (b) { b.onclick = function () {
       e.tab = b.getAttribute('data-t'); e.group = ''; e.q = ''; $('#eQ').value = '';
       $$('#eTabs .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); results(); renderNums(); $('#eQ').focus(); }; });
@@ -306,6 +329,8 @@
   function defCharged(l) {
     var d = E.discountType;
     if (d === 'Complimentary') return 0;
+    if (d === 'Markup' && E.pct > 0) return Math.round(num(l.price) * (1 + E.pct / 100));
+    if (d === 'PctOff' && E.pct > 0) return Math.round(num(l.price) * (1 - E.pct / 100));
     if ((d === 'Senior' || d === 'PWD') && !l.noSenior && !l.grouped) return l.senior;
     return l.price;
   }
@@ -368,7 +393,9 @@
       if (l.type === 'Histopath') f += fld(i, 'pathoFee', 'Patho fee', l.pathoFee) + fld(i, 'pathologist', 'Pathologist / lab', l.pathologist, 'pathologists') +
         fld(i, 'referralFee', 'Referral fee', l.referralFee) + fld(i, 'referredBy', 'Referred by', l.referredBy, 'referrers');
       var tags = (l.grouped ? ' <span class="tg t-Consult">group price</span>' : '') + ((l.noSenior || l.grouped) && (e.discountType === 'Senior' || e.discountType === 'PWD') ? ' <span class="tg t-Other">no senior discount</span>' : '') +
-        (num(l.hhPct) ? ' <span class="tg t-Other">HH ' + num(l.hhPct) + '%</span>' : '') + (l.custom ? ' <span class="tg t-Other">new item</span>' : '');
+        (num(l.hhPct) ? ' <span class="tg t-Other">HH ' + num(l.hhPct) + '%</span>' : '') + (l.custom ? ' <span class="tg t-Other">new item</span>' : '') +
+        (e.pct > 0 && !l.manual && num(l.price) > 0 && e.discountType === 'Markup' ? ' <span class="tg t-mk">+' + e.pct + '% inpatient</span>' : '') +
+        (e.pct > 0 && !l.manual && num(l.price) > 0 && e.discountType === 'PctOff' ? ' <span class="tg t-dc">−' + e.pct + '% off</span>' : '');
       return '<div class="ln"><div class="hd"><span class="tg t-' + l.type + '">' + (l.type === 'Histopath' ? 'Histo' : l.type) + '</span><b>' + esc(l.item) + tags + '</b><button type="button" class="x" data-del="' + i + '" aria-label="Remove">×</button></div>' +
         '<div class="f">' + f + '</div><div class="net" id="czn' + i + '">' + netText(l) + '</div></div>';
     }).join('') : '<p class="hint">Nothing yet. Search on the left (or above on phones) and tap a test.</p>');
@@ -399,9 +426,10 @@
     var e = E, b = $('#eSave');
     if (!e.patient.trim()) return toast('Type the patient name', true);
     if (!e.lines.length) return toast('Add at least one test or service', true);
+    if (e.discountType === 'PctOff' && !(e.pct > 0)) return toast('Type the discount % (or choose another discount)', true);
     b.disabled = true; b.textContent = 'Saving…';
     var v = { id: e.id, date: e.date, labNo: e.nos.labNo.auto ? '' : e.nos.labNo.v, procNo: e.nos.procNo.auto ? '' : e.nos.procNo.v,
-      consultNo: e.nos.consultNo.auto ? '' : e.nos.consultNo.v, patient: e.patient, birthday: e.birthday, age: e.birthday ? ageAt(e.birthday, e.date) : e.age, sex: e.sex, discountType: e.discountType, remarks: e.remarks,
+      consultNo: e.nos.consultNo.auto ? '' : e.nos.consultNo.v, patient: e.patient, birthday: e.birthday, age: e.birthday ? ageAt(e.birthday, e.date) : e.age, sex: e.sex, discountType: e.discountType, discountPct: e.pct, remarks: e.remarks,
       lines: e.lines.map(function (l) { return { custom: !!l.custom, hhPct: num(l.hhPct), isCost: !!l.isCost, type: l.type, group: l.group, item: l.item, recordedAs: l.recordedAs, price: num(l.price), charged: num(l.charged), inHH: l.inHH !== false,
         sendOut: num(l.sendOut), readersFee: num(l.readersFee), rmtFee: num(l.rmtFee), doctorPF: num(l.doctorPF), pathoFee: num(l.pathoFee), referralFee: num(l.referralFee),
         reader: l.reader, rmt: l.rmt, doctor: l.doctor, pathologist: l.pathologist, referredBy: l.referredBy }; }) };
