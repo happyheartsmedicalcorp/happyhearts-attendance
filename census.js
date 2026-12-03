@@ -711,7 +711,10 @@
           };
         };
       };
-    }).catch(function (e) { box.innerHTML = ''; });
+    }).catch(function (e) {
+      box.innerHTML = '<div class="card"><h2>Backups &amp; closing the year</h2><p class="warn">Not available yet: ' + esc((e && e.message) || e) +
+        '</p><p class="hint">Update Census.gs in the Main Apps Script, run censusSetup once, then Deploy → Manage deployments → Edit → New version.</p></div>';
+    });
   }
   function viewPl(target) {
     var el = $(target || '#v-pl'); if (!el) return;
