@@ -176,7 +176,7 @@
           '</div><div id="eNums"></div>' +
           (e.date < B.today ? '<p class="warn" style="margin-top:8px">Late entry for ' + esc(nd(e.date)) + '. It will be counted on that date.</p>' : '') +
           '<div class="sug"><label>Patient name (Last, First)</label><input id="ePat" autocomplete="off" value="' + esc(e.patient) + '" placeholder="e.g. Dela Cruz, Juan"><div id="eSug"></div></div>' +
-          '<div class="grid3"><div><label>Birthday</label><input type="date" id="eBday" value="' + esc(e.birthday) + '" max="' + esc(B.today) + '"></div>' +
+          '<div class="grid3"><div><label>Birthday</label><input type="date" id="eBday" value="' + esc(e.birthday) + '" min="1900-01-01" max="' + esc(B.today) + '"></div>' +
           '<div><label>Age' + (e.birthday ? ' <span style="font-weight:400">(from birthday)</span>' : '') + '</label><input id="eAge" inputmode="numeric" value="' + esc(e.birthday ? ageAt(e.birthday, e.date) : e.age) + '"' +
           (e.birthday ? ' readonly style="background:#f6f8fb"' : ' placeholder="type age"') + '></div>' +
           '<div><label>Sex</label><select id="eSex"><option value=""></option><option' + (e.sex === 'F' ? ' selected' : '') + '>F</option><option' + (e.sex === 'M' ? ' selected' : '') + '>M</option></select></div></div>' +
@@ -200,7 +200,14 @@
 
     var map = { ePat: 'patient', eAge: 'age', eSex: 'sex', eRem: 'remarks' };
     Object.keys(map).forEach(function (id) { $('#' + id).addEventListener('input', function () { e[map[id]] = this.value; }); });
-    $('#eBday').addEventListener('change', function () { e.birthday = this.value; viewEntry(); });
+    /* Birthday: update the age only; redrawing the form while typing kicked the cursor out before the year was finished. */
+    var bdSet = function () {
+      var x = $('#eBday').value, ok = /^(19|20)\d\d-\d\d-\d\d$/.test(x) && x <= B.today, a = $('#eAge');
+      e.birthday = ok ? x : '';
+      if (ok) { a.value = ageAt(x, e.date); a.readOnly = true; a.style.background = '#f6f8fb'; }
+      else if (a.readOnly) { a.readOnly = false; a.style.background = ''; a.value = e.age || ''; a.placeholder = 'type age'; }
+    };
+    $('#eBday').addEventListener('input', bdSet); $('#eBday').addEventListener('change', bdSet);
     $('#eDate').addEventListener('change', function () { if (!this.value) return; e.date = this.value; viewEntry(); });
     if (!e.peek || e.peek.date !== e.date) {
       var d = e.date;
@@ -442,7 +449,7 @@
   function viewRec() {
     var el = $('#v-rec'), t = B.today;
     REC = REC || { from: t, to: t, q: '' };
-    el.innerHTML = '<div class="cz"><div class="card noprint"><h2>Patient list</h2><div class="grid2"><div><label>From</label><input type="date" id="rF" value="' + REC.from + '"></div>' +
+    el.innerHTML = '<div class="cz"><div class="card noprint"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">Patient list</h2><button class="btn ghost" id="rRefresh" style="width:auto;padding:8px 16px">↻ Refresh</button></div><div class="grid2" style="margin-top:10px"><div><label>From</label><input type="date" id="rF" value="' + REC.from + '"></div>' +
       '<div><label>To</label><input type="date" id="rT" value="' + REC.to + '"></div></div>' +
       '<label>Search patient name or reference no. (H, P or C), all dates</label><input id="rQ" value="' + esc(REC.q) + '" placeholder="e.g. Dela Cruz or H26-115"></div><div id="rList"></div></div>';
     var load = function () {
@@ -453,7 +460,7 @@
       }).catch(fail);
     };
     var tm; $('#rQ').oninput = function () { clearTimeout(tm); tm = setTimeout(load, 350); };
-    $('#rF').onchange = load; $('#rT').onchange = load; load();
+    $('#rF').onchange = load; $('#rT').onchange = load; $('#rRefresh').onclick = function () { load(); toast('List updated'); }; load();
   }
   function openVisit(id) {
     call('getVisit', { id: id }).then(function (v) {
@@ -512,9 +519,9 @@
           var why = $('#dR', d).value.trim(), pin = $('#dP', d).value.trim();
           if (!why) return toast('Type the reason', true);
           if (!/^\d{4,8}$/.test(pin)) return toast('Type your 4–8 digit PIN', true);
-          var b = $('#dOk', d); b.disabled = true; b.textContent = 'Deleting…';
-          call('deleteVisit', { id: v.id, reason: why, pin: pin }).then(function (r) { d.remove(); m.remove(); toast('Deleted. Recorded under your name.' + (r && r.lab ? ' ' + r.lab : '')); viewRec(); })
-            .catch(function (e) { b.disabled = false; b.textContent = 'Delete'; fail(e); });
+          d.remove(); m.remove(); toast('Deleting ' + v.patient + '…');
+          call('deleteVisit', { id: v.id, reason: why, pin: pin }).then(function (r) { toast('Deleted. Recorded under your name.' + (r && r.lab ? ' ' + r.lab : '')); viewRec(); })
+            .catch(function (e) { fail(e); viewRec(); });
         };
       };
     }).catch(fail);
